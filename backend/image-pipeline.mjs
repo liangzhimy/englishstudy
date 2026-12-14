@@ -65,20 +65,24 @@ async function callImageGen({ prompt, model, apiKey, baseUrl, size = '1024x1024'
         throw err;
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       const item = data?.data?.[0];
-      if (!item) throw new Error('Image API returned empty data');
+      if (!item) throw createHttpError('生图接口返回数据为空，请稍后重试', 502);
 
       if (item.b64_json) {
-        return { buffer: Buffer.from(item.b64_json, 'base64'), ext: 'png', model: mdl };
+        const buffer = Buffer.from(item.b64_json, 'base64');
+        if (!buffer.length) throw createHttpError('生图接口返回了无效的图片内容', 502);
+        return { buffer, ext: 'png', model: mdl };
       }
       if (item.url) {
         const imgRes = await fetch(item.url, { signal: controller.signal });
-        if (!imgRes.ok) throw new Error(`Failed to fetch generated image URL (HTTP ${imgRes.status})`);
+        if (!imgRes.ok) throw createHttpError(`拉取生成图片失败（HTTP ${imgRes.status}）`, 502);
         const arr = await imgRes.arrayBuffer();
-        return { buffer: Buffer.from(arr), ext: 'png', model: mdl };
+        const buffer = Buffer.from(arr);
+        if (!buffer.length) throw createHttpError('拉取到的图片内容为空', 502);
+        return { buffer, ext: 'png', model: mdl };
       }
-      throw new Error('Unsupported image payload format');
+      throw createHttpError('不支持的图片返回格式', 502);
     } catch (err) {
       lastError = err?.name === 'AbortError'
         ? createHttpError(`生图请求超时（>${Math.round(timeoutMs / 1000)}s）`, 504)
@@ -100,8 +104,11 @@ async function callImageGen({ prompt, model, apiKey, baseUrl, size = '1024x1024'
     }
   }
 
-  throw lastError || new Error('Image generation failed');
+  throw lastError || createHttpError('生图请求失败，请稍后重试', 502);
 }
+
+const SUNLIGHT_GARDEN_STYLE =
+  'warm Sunlight Garden editorial storybook illustration style, bright golden morning daylight, tactile gouache and crisp ink linework, warm ivory, coral terracotta, and botanical sage palette, clear unforgettable visual metaphor, clean airy composition, strictly zero text, no letters, no words, no numbers, no watermarks';
 
 async function craftMnemonicPrompt({ target, meaning, formula, imageHint, kind, override }) {
   let finalPrompt = String(imageHint || '').trim();
@@ -109,7 +116,7 @@ async function craftMnemonicPrompt({ target, meaning, formula, imageHint, kind, 
     try {
       const { content } = await callLLM({
         systemPrompt:
-          'You design ultra-memorable visual mnemonic illustrations for English vocabulary learners. Given a word/root, its etymology formula, and meaning, output ONLY a single concise English image generation prompt (40-65 words). Style: warm minimalist editorial illustration, crisp visual metaphor that makes the meaning instantly unforgettable, soft studio lighting, harmonious colors. CRITICAL: explicitly forbid any text, letters, words, or watermarks in the image.',
+          'You design ultra-memorable visual mnemonic illustrations for English vocabulary learners. Given a word/root, its etymology formula, and meaning, output ONLY a single concise English image generation prompt (40-65 words). Art direction: warm Sunlight Garden editorial storybook illustration, bright warm morning daylight, crisp visual metaphor that makes the meaning instantly unforgettable, inviting botanical & sunlit pastel palette (ivory, coral, sage, warm amber). CRITICAL: explicitly forbid any text, letters, numbers, words, or watermarks in the image.',
         userPrompt: `Type: ${kind}\nTarget: ${target}\nEtymology: ${formula || 'N/A'}\nMeaning: ${meaning || ''}`,
         model: override?.model,
         apiKey: override?.apiKey,
@@ -120,12 +127,15 @@ async function craftMnemonicPrompt({ target, meaning, formula, imageHint, kind, 
       });
       finalPrompt = content.trim().replace(/^["']|["']$/g, '');
     } catch {
-      finalPrompt = `Minimalist modern editorial illustration visualizing the concept of "${target}" (${meaning || ''}), clever symbolic visual metaphor, warm balanced studio lighting, clean composition, strictly no text, no letters, no words.`;
+      finalPrompt = `A sunlit editorial storybook illustration visualizing the concept of "${target}" (${meaning || ''}) through a crisp, clever visual metaphor, ${SUNLIGHT_GARDEN_STYLE}.`;
     }
   }
 
-  if (!/no text/i.test(finalPrompt)) {
-    finalPrompt += ', minimalist editorial illustration style, clean visual metaphor, strictly no text or letters in the image';
+  if (!/sunlight garden|storybook/i.test(finalPrompt)) {
+    finalPrompt += ', warm Sunlight Garden editorial storybook illustration, bright warm daylight, crisp visual metaphor';
+  }
+  if (!/no text|zero text/i.test(finalPrompt)) {
+    finalPrompt += ', strictly zero text, no letters, no words, no watermarks in the image';
   }
   return finalPrompt;
 }
@@ -136,6 +146,7 @@ async function craftMnemonicPrompt({ target, meaning, formula, imageHint, kind, 
  * share one upstream generation call.
  */
 export async function generateMnemonicImage(params = {}) {
+  const safeParams = params && typeof params === 'object' ? params : {};
   const {
     cacheKey,
     target,
@@ -145,7 +156,8 @@ export async function generateMnemonicImage(params = {}) {
     kind = 'word',
     triggerReason = 'manual',
     override = {}
-  } = params;
+  } = safeParams;
+  const safeOverride = override && typeof override === 'object' ? override : {};
 
   if (!target || !String(target).trim()) {
     throw createHttpError('缺少生图目标词', 400);
@@ -180,15 +192,15 @@ export async function generateMnemonicImage(params = {}) {
       formula,
       imageHint,
       kind,
-      override
+      override: safeOverride
     });
 
     const { buffer, ext, model } = await callImageGen({
       prompt: finalPrompt,
-      model: override.imageModel,
-      apiKey: override.imageApiKey,
-      baseUrl: override.imageBaseUrl,
-      size: override.imageSize || '1024x1024'
+      model: safeOverride.imageModel,
+      apiKey: safeOverride.imageApiKey,
+      baseUrl: safeOverride.imageBaseUrl,
+      size: safeOverride.imageSize || '1024x1024'
     });
 
     fs.mkdirSync(IMAGES_DIR, { recursive: true });

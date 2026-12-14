@@ -1,18 +1,59 @@
 {
-  "name": "LexiRoot · AI 词根语块英语精学",
+  "name": "LexiRoot · 阳光花园 AI 英语精学",
   "short_name": "LexiRoot",
-  "description": "AI 驱动的词根记忆树、Chunk 语块联想、智能练习、视觉助记生图与艾宾浩斯遗忘曲线手机 App",
+  "description": "阳光花园 v3：AI 词根记忆树、双语外刊精读、口语实战对话、90秒磨耳朵电台与 FSRS 科学抗遗忘手机 App",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f1117",
-  "theme_color": "#2563eb",
+  "background_color": "#FFFBF2",
+  "theme_color": "#FF6B4A",
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "今日沉浸复习",
+      "short_name": "沉浸复习",
+      "description": "立即进入今日 FSRS 词根与语块抗遗忘复习",
+      "url": "/?action=study",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "AI 口语实战",
+      "short_name": "口语实战",
+      "description": "与 AI 英语搭档开启情景口语对话并点亮目标词",
+      "url": "/?action=speaking",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "90秒磨耳朵电台",
+      "short_name": "磨耳朵电台",
+      "description": "收听融入今日目标词与语块的 90 秒沉浸微故事",
+      "url": "/?action=radio",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
     }
   ]
 }
