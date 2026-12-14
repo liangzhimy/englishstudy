@@ -1,116 +1,236 @@
-/* LexiRoot Mobile Design System — Flagship Light / Dark / Warm Paper */
-:root {
-  --background: #f5f6fa;
-  --sidebar: #ffffff;
-  --card: #ffffff;
-  --content: #edf0f7;
-  --border: #dfe4ee;
-  --card-border: rgba(15, 23, 42, 0.07);
-  --foreground: #0f172a;
-  --muted-foreground: #64748b;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-foreground: #ffffff;
+/* LexiRoot AI v3 Design System — Sunlight Garden / Coral Dopamine / Warm Paper / Aurora Dark */
 
-  --chart-1: #2563eb;
-  --chart-2: #059669;
-  --chart-3: #d97706;
-  --chart-4: #dc2626;
-  --chart-5: #0891b2;
-  --chart-6: #4f46e5;
+/* ==========================================================================
+   1. Theme Tokens (4 Complete Vibrant Palettes)
+   ========================================================================== */
 
-  --morph-prefix: #4f46e5;
-  --morph-root: #2563eb;
-  --morph-suffix: #059669;
+:root,
+[data-theme="sunlight"] {
+  --background: #FFFBF2;
+  --sidebar: #FFFFFF;
+  --card: #FFFFFF;
+  --content: #F6EFE0;
+  --border: #ECE2CE;
+  --card-border: rgba(140, 92, 42, 0.09);
+  --foreground: #1E1B18;
+  --muted-foreground: #6B6258;
 
-  --glass-bg: rgba(245, 246, 250, 0.78);
-  --glass-tab-bg: rgba(255, 255, 255, 0.84);
-  --glass-border: rgba(15, 23, 42, 0.08);
-  --hero-wash: linear-gradient(180deg, rgba(37, 99, 235, 0.055) 0%, rgba(255, 255, 255, 0) 64%);
-  --ring-track: #e6ebf5;
+  --primary: #FF6B4A;
+  --primary-hover: #F25533;
+  --primary-foreground: #FFFFFF;
 
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 10px 28px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 20px 44px -10px rgba(15, 23, 42, 0.14);
-  --shadow-primary: 0 10px 22px -6px rgba(37, 99, 235, 0.42), 0 2px 6px rgba(37, 99, 235, 0.22);
+  /* 5-Color Semantic Brand System */
+  --brand-cobalt: #2563EB;
+  --brand-emerald: #10B981;
+  --brand-amber: #F59E0B;
+  --brand-coral: #FF6B4A;
+  --brand-violet: #7C3AED;
+
+  --chart-1: #2563EB;
+  --chart-2: #10B981;
+  --chart-3: #F59E0B;
+  --chart-4: #FF6B4A;
+  --chart-5: #06B6D4;
+  --chart-6: #7C3AED;
+
+  /* Morpheme Semantic Tokens */
+  --morph-prefix: #F59E0B;
+  --morph-root: #10B981;
+  --morph-suffix: #2563EB;
+
+  /* 3D Button Ledges */
+  --ledge-coral: #D94828;
+  --ledge-emerald: #059669;
+  --ledge-cobalt: #1D4ED8;
+  --ledge-violet: #5B21B6;
+  --ledge-amber: #D97706;
+  --ledge-soft: #DFD5C2;
+
+  /* Glassmorphism & Surfaces */
+  --glass-bg: rgba(255, 251, 242, 0.84);
+  --glass-tab-bg: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(140, 92, 42, 0.11);
+  --hero-wash:
+    radial-gradient(circle at 10% 0%, rgba(255, 107, 74, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 92% 8%, rgba(245, 158, 11, 0.14) 0%, transparent 46%),
+    linear-gradient(180deg, rgba(16, 185, 129, 0.045) 0%, rgba(255, 255, 255, 0) 76%);
+  --ring-track: #F2E8D6;
+
+  /* Warm Subtle Shadows */
+  --shadow-xs: 0 1px 3px rgba(140, 92, 42, 0.06);
+  --shadow-sm: 0 3px 12px rgba(140, 92, 42, 0.08), 0 1px 2px rgba(140, 92, 42, 0.04);
+  --shadow-md: 0 12px 30px -6px rgba(140, 92, 42, 0.12), 0 3px 8px rgba(140, 92, 42, 0.06);
+  --shadow-lg: 0 22px 48px -10px rgba(140, 92, 42, 0.18);
+  --shadow-primary: 0 10px 24px -6px rgba(255, 107, 74, 0.44), 0 2px 6px rgba(255, 107, 74, 0.24);
 }
 
-[data-theme="dark"] {
-  --background: #0b0e14;
-  --sidebar: #121722;
-  --card: #151b27;
-  --content: #1d2536;
-  --border: #273247;
-  --card-border: rgba(248, 250, 252, 0.08);
-  --foreground: #f1f5f9;
-  --muted-foreground: #94a3b8;
-  --primary: #4f8df9;
-  --primary-hover: #60a5fa;
-  --primary-foreground: #ffffff;
+[data-theme="coral"] {
+  --background: #FFF5F0;
+  --sidebar: #FFFFFF;
+  --card: #FFFFFF;
+  --content: #FFE8DE;
+  --border: #F7D2C2;
+  --card-border: rgba(217, 70, 95, 0.11);
+  --foreground: #26181A;
+  --muted-foreground: #785A5E;
 
-  --chart-1: #60a5fa;
-  --chart-2: #34d399;
-  --chart-3: #fbbf24;
-  --chart-4: #f87171;
-  --chart-5: #22d3ee;
-  --chart-6: #a78bfa;
+  --primary: #FF4D6D;
+  --primary-hover: #E63B5B;
+  --primary-foreground: #FFFFFF;
 
-  --morph-prefix: #a78bfa;
-  --morph-root: #60a5fa;
-  --morph-suffix: #34d399;
+  --brand-cobalt: #3B82F6;
+  --brand-emerald: #10B981;
+  --brand-amber: #FFB703;
+  --brand-coral: #FF4D6D;
+  --brand-violet: #9333EA;
 
-  --glass-bg: rgba(11, 14, 20, 0.78);
-  --glass-tab-bg: rgba(18, 23, 34, 0.84);
-  --glass-border: rgba(248, 250, 252, 0.09);
-  --hero-wash: linear-gradient(180deg, rgba(79, 141, 249, 0.11) 0%, rgba(21, 27, 39, 0) 68%);
-  --ring-track: #222c40;
+  --chart-1: #3B82F6;
+  --chart-2: #10B981;
+  --chart-3: #F59E0B;
+  --chart-4: #FF4D6D;
+  --chart-5: #EC4899;
+  --chart-6: #9333EA;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --shadow-lg: 0 24px 52px rgba(0, 0, 0, 0.56);
-  --shadow-primary: 0 10px 24px -6px rgba(79, 141, 249, 0.45), 0 2px 8px rgba(79, 141, 249, 0.24);
+  --morph-prefix: #F59E0B;
+  --morph-root: #10B981;
+  --morph-suffix: #3B82F6;
+
+  --ledge-coral: #CC2D4B;
+  --ledge-emerald: #059669;
+  --ledge-cobalt: #2563EB;
+  --ledge-violet: #6B21A8;
+  --ledge-amber: #D97706;
+  --ledge-soft: #EBC4B5;
+
+  --glass-bg: rgba(255, 245, 240, 0.84);
+  --glass-tab-bg: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(217, 70, 95, 0.12);
+  --hero-wash:
+    radial-gradient(circle at 8% 0%, rgba(255, 77, 109, 0.16) 0%, transparent 50%),
+    radial-gradient(circle at 90% 8%, rgba(255, 183, 3, 0.18) 0%, transparent 48%),
+    linear-gradient(180deg, rgba(236, 72, 153, 0.05) 0%, rgba(255, 255, 255, 0) 76%);
+  --ring-track: #FCE0D5;
+
+  --shadow-xs: 0 1px 3px rgba(217, 70, 95, 0.07);
+  --shadow-sm: 0 3px 12px rgba(217, 70, 95, 0.09), 0 1px 2px rgba(217, 70, 95, 0.05);
+  --shadow-md: 0 12px 30px -6px rgba(217, 70, 95, 0.14), 0 3px 8px rgba(217, 70, 95, 0.07);
+  --shadow-lg: 0 22px 48px -10px rgba(217, 70, 95, 0.2);
+  --shadow-primary: 0 10px 24px -6px rgba(255, 77, 109, 0.46), 0 2px 6px rgba(255, 77, 109, 0.25);
 }
 
 [data-theme="paper"] {
-  --background: #f5efe4;
-  --sidebar: #faf6ec;
-  --card: #fcf8ef;
-  --content: #ebe2d2;
-  --border: #ddd2be;
-  --card-border: rgba(74, 54, 34, 0.10);
-  --foreground: #2a2118;
-  --muted-foreground: #756553;
-  --primary: #b45309;
-  --primary-hover: #9a4408;
-  --primary-foreground: #fffdf8;
+  --background: #F7F1E3;
+  --sidebar: #FCF8EE;
+  --card: #FCF8EF;
+  --content: #EDE3CF;
+  --border: #DFD2BA;
+  --card-border: rgba(74, 54, 34, 0.11);
+  --foreground: #2B2118;
+  --muted-foreground: #73604E;
 
-  --chart-1: #b45309;
-  --chart-2: #15803d;
-  --chart-3: #c2410c;
-  --chart-4: #be123c;
-  --chart-5: #0f766e;
-  --chart-6: #6d28d9;
+  --primary: #D95D39;
+  --primary-hover: #BF4A28;
+  --primary-foreground: #FFFDF8;
 
-  --morph-prefix: #6d28d9;
-  --morph-root: #b45309;
-  --morph-suffix: #15803d;
+  --brand-cobalt: #2B6CB0;
+  --brand-emerald: #2F855A;
+  --brand-amber: #C97A10;
+  --brand-coral: #D95D39;
+  --brand-violet: #6B46C1;
 
-  --glass-bg: rgba(245, 239, 228, 0.82);
-  --glass-tab-bg: rgba(250, 246, 236, 0.88);
-  --glass-border: rgba(74, 54, 34, 0.11);
-  --hero-wash: linear-gradient(180deg, rgba(180, 83, 9, 0.065) 0%, rgba(252, 248, 239, 0) 64%);
-  --ring-track: #e4d9c5;
+  --chart-1: #2B6CB0;
+  --chart-2: #2F855A;
+  --chart-3: #C97A10;
+  --chart-4: #D95D39;
+  --chart-5: #2C7A7B;
+  --chart-6: #6B46C1;
 
-  --shadow-xs: 0 1px 2px rgba(56, 39, 20, 0.05);
-  --shadow-sm: 0 2px 10px rgba(56, 39, 20, 0.055), 0 1px 2px rgba(56, 39, 20, 0.035);
-  --shadow-md: 0 10px 26px -6px rgba(56, 39, 20, 0.10), 0 2px 6px rgba(56, 39, 20, 0.04);
-  --shadow-lg: 0 20px 44px -10px rgba(56, 39, 20, 0.16);
-  --shadow-primary: 0 10px 22px -6px rgba(180, 83, 9, 0.38), 0 2px 6px rgba(180, 83, 9, 0.20);
+  --morph-prefix: #C97A10;
+  --morph-root: #2F855A;
+  --morph-suffix: #2B6CB0;
+
+  --ledge-coral: #AE3F1E;
+  --ledge-emerald: #226342;
+  --ledge-cobalt: #1E4E82;
+  --ledge-violet: #4F3294;
+  --ledge-amber: #9E5E0A;
+  --ledge-soft: #CFC0A6;
+
+  --glass-bg: rgba(247, 241, 227, 0.86);
+  --glass-tab-bg: rgba(252, 248, 238, 0.92);
+  --glass-border: rgba(74, 54, 34, 0.12);
+  --hero-wash:
+    radial-gradient(circle at 12% 0%, rgba(217, 93, 57, 0.11) 0%, transparent 48%),
+    radial-gradient(circle at 90% 10%, rgba(201, 122, 16, 0.11) 0%, transparent 46%),
+    linear-gradient(180deg, rgba(47, 133, 90, 0.04) 0%, rgba(252, 248, 239, 0) 72%);
+  --ring-track: #E5D9C3;
+
+  --shadow-xs: 0 1px 2px rgba(56, 39, 20, 0.06);
+  --shadow-sm: 0 3px 12px rgba(56, 39, 20, 0.075), 0 1px 2px rgba(56, 39, 20, 0.04);
+  --shadow-md: 0 12px 28px -6px rgba(56, 39, 20, 0.12), 0 2px 6px rgba(56, 39, 20, 0.05);
+  --shadow-lg: 0 22px 46px -10px rgba(56, 39, 20, 0.18);
+  --shadow-primary: 0 10px 22px -6px rgba(217, 93, 57, 0.4), 0 2px 6px rgba(217, 93, 57, 0.22);
 }
 
-/* Base Reset & Typography */
+[data-theme="aurora"],
+[data-theme="dark"] {
+  --background: #0D1021;
+  --sidebar: #13182E;
+  --card: #161B33;
+  --content: #1F2647;
+  --border: #2C3561;
+  --card-border: rgba(165, 180, 252, 0.14);
+  --foreground: #F8FAFF;
+  --muted-foreground: #A3B0D4;
+
+  --primary: #FF7A59;
+  --primary-hover: #FF9175;
+  --primary-foreground: #FFFFFF;
+
+  --brand-cobalt: #60A5FA;
+  --brand-emerald: #34D399;
+  --brand-amber: #FBBF24;
+  --brand-coral: #FF7A59;
+  --brand-violet: #A78BFA;
+
+  --chart-1: #60A5FA;
+  --chart-2: #34D399;
+  --chart-3: #FBBF24;
+  --chart-4: #FF7A59;
+  --chart-5: #22D3EE;
+  --chart-6: #A78BFA;
+
+  --morph-prefix: #FBBF24;
+  --morph-root: #34D399;
+  --morph-suffix: #60A5FA;
+
+  --ledge-coral: #CC4E31;
+  --ledge-emerald: #059669;
+  --ledge-cobalt: #2563EB;
+  --ledge-violet: #6D28D9;
+  --ledge-amber: #B45309;
+  --ledge-soft: #101428;
+
+  --glass-bg: rgba(13, 16, 33, 0.82);
+  --glass-tab-bg: rgba(20, 25, 48, 0.88);
+  --glass-border: rgba(165, 180, 252, 0.14);
+  --hero-wash:
+    radial-gradient(circle at 12% 0%, rgba(167, 139, 250, 0.18) 0%, transparent 50%),
+    radial-gradient(circle at 88% 12%, rgba(52, 211, 153, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 50% 100%, rgba(255, 122, 89, 0.10) 0%, transparent 58%);
+  --ring-track: #252E54;
+
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.34);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --shadow-lg: 0 26px 56px rgba(0, 0, 0, 0.62);
+  --shadow-primary: 0 10px 26px -6px rgba(255, 122, 89, 0.5), 0 2px 8px rgba(255, 122, 89, 0.28);
+}
+
+/* ==========================================================================
+   2. Base Reset & Typography
+   ========================================================================== */
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -125,15 +245,18 @@ html, body {
 body {
   background: var(--content);
   color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 14px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 0.22s ease, color 0.22s ease;
+  transition: background-color 0.24s ease, color 0.24s ease;
 }
 
-/* Mobile Shell */
+/* ==========================================================================
+   3. 430px Mobile Shell & Glassmorphism Chrome
+   ========================================================================== */
+
 .mobile-shell {
   width: 100%;
   max-width: 430px;
@@ -144,7 +267,7 @@ body {
   position: relative;
   display: flex;
   flex-direction: column;
-  transition: background-color 0.22s ease;
+  transition: background-color 0.24s ease;
 }
 
 @media (min-width: 460px) {
@@ -155,8 +278,8 @@ body {
   }
 }
 
-/* Glassmorphic Sticky Header & Bottom Tabbar + Safe Area */
 .mobile-shell > header,
+.app-header,
 .glass-header {
   background: var(--glass-bg) !important;
   -webkit-backdrop-filter: saturate(185%) blur(20px);
@@ -167,17 +290,18 @@ body {
 }
 
 .mobile-shell > main {
-  padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .mobile-shell > nav,
+.app-tabbar,
 .glass-tabbar {
   background: var(--glass-tab-bg) !important;
   -webkit-backdrop-filter: saturate(190%) blur(22px);
   backdrop-filter: saturate(190%) blur(22px);
   border-top: 1px solid var(--glass-border) !important;
   padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
-  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 -6px 24px rgba(140, 92, 42, 0.06);
 }
 
 .safe-top { padding-top: env(safe-area-inset-top, 0px); }
@@ -185,21 +309,26 @@ body {
 .pb-safe { padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
 .pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 
-/* Surfaces & Cards */
+/* ==========================================================================
+   4. Surfaces, Cards & Tactile 3D Pushable Buttons
+   ========================================================================== */
+
 .m-card {
   background: var(--card);
   border: 1px solid var(--card-border);
   border-radius: 22px;
   box-shadow: var(--shadow-sm);
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .m-card-hero {
   background-color: var(--card);
   background-image: var(--hero-wash);
-  border: 1px solid var(--card-border);
-  border-radius: 26px;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--card-border));
+  border-radius: 28px;
   box-shadow: var(--shadow-md);
+  position: relative;
+  overflow: hidden;
 }
 
 .m-soft {
@@ -212,36 +341,142 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 6px 11px;
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--card-border);
   box-shadow: var(--shadow-xs);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25;
 }
 
 .m-cta-primary {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #ffffff) 0%, var(--primary) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, #ffffff) 0%, var(--primary) 100%);
   color: var(--primary-foreground);
-  box-shadow: var(--shadow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  border: 1px solid color-mix(in srgb, var(--primary) 80%, #000000);
+  box-shadow: 0 4px 0 var(--ledge-coral), var(--shadow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border: 1px solid color-mix(in srgb, var(--primary) 82%, #000000);
+}
+
+.m-cta-primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ledge-coral), 0 4px 12px -4px color-mix(in srgb, var(--primary) 40%, transparent);
 }
 
 .m-rescue-pill {
-  background: color-mix(in srgb, var(--chart-4) 8%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--chart-4) 26%, var(--card-border));
-  border-radius: 20px;
-  box-shadow: var(--shadow-xs);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-coral) 11%, var(--card)) 0%, color-mix(in srgb, var(--brand-amber) 9%, var(--card)) 100%);
+  border: 1.5px solid color-mix(in srgb, var(--brand-coral) 32%, var(--card-border));
+  border-radius: 22px;
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--brand-coral) 20%, transparent);
 }
 
-/* Spring Tap Micro-Interaction */
-.m-tap {
+/* Tactile 3D Pushable Button System */
+.btn-3d {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: none;
+  border-radius: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.15s ease;
+}
+
+.btn-3d:active {
+  transform: translateY(3px);
+}
+
+.btn-3d:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-3d-coral {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-coral) 86%, #ffffff) 0%, var(--brand-coral) 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--ledge-coral), 0 10px 22px -6px color-mix(in srgb, var(--brand-coral) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-3d-coral:active {
+  box-shadow: 0 1px 0 var(--ledge-coral), 0 4px 10px -4px color-mix(in srgb, var(--brand-coral) 42%, transparent);
+}
+
+.btn-3d-emerald {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-emerald) 86%, #ffffff) 0%, var(--brand-emerald) 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--ledge-emerald), 0 10px 22px -6px color-mix(in srgb, var(--brand-emerald) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-3d-emerald:active {
+  box-shadow: 0 1px 0 var(--ledge-emerald), 0 4px 10px -4px color-mix(in srgb, var(--brand-emerald) 38%, transparent);
+}
+
+.btn-3d-cobalt {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-cobalt) 86%, #ffffff) 0%, var(--brand-cobalt) 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--ledge-cobalt), 0 10px 22px -6px color-mix(in srgb, var(--brand-cobalt) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-3d-cobalt:active {
+  box-shadow: 0 1px 0 var(--ledge-cobalt), 0 4px 10px -4px color-mix(in srgb, var(--brand-cobalt) 38%, transparent);
+}
+
+.btn-3d-violet {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-violet) 86%, #ffffff) 0%, var(--brand-violet) 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--ledge-violet), 0 10px 22px -6px color-mix(in srgb, var(--brand-violet) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-3d-violet:active {
+  box-shadow: 0 1px 0 var(--ledge-violet), 0 4px 10px -4px color-mix(in srgb, var(--brand-violet) 38%, transparent);
+}
+
+.btn-3d-amber {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-amber) 84%, #ffffff) 0%, var(--brand-amber) 100%);
+  color: #1E1B18;
+  box-shadow: 0 4px 0 var(--ledge-amber), 0 10px 22px -6px color-mix(in srgb, var(--brand-amber) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.btn-3d-amber:active {
+  box-shadow: 0 1px 0 var(--ledge-amber), 0 4px 10px -4px color-mix(in srgb, var(--brand-amber) 38%, transparent);
+}
+
+.btn-3d-soft {
+  background: var(--card);
+  color: var(--foreground);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 4px 0 var(--ledge-soft), var(--shadow-xs);
+}
+
+.btn-3d-soft:active {
+  box-shadow: 0 1px 0 var(--ledge-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-3d:hover:not(:disabled) {
+    filter: brightness(1.03);
+  }
+}
+
+/* Spring Tap Micro-Interaction & 44px Touch Target Floor */
+.m-tap {
+  min-height: 44px;
+  min-width: 44px;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.16s ease,
-    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.18s ease;
   cursor: pointer;
   touch-action: manipulation;
@@ -250,7 +485,7 @@ body {
 
 .m-tap:active {
   transform: scale(0.968);
-  opacity: 0.92;
+  opacity: 0.93;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -262,21 +497,25 @@ body {
   }
 }
 
-/* iOS Segmented Control */
+/* ==========================================================================
+   5. iOS Segmented Control
+   ========================================================================== */
+
 .ios-seg {
   background: var(--content);
-  border-radius: 13px;
-  padding: 3px;
+  border-radius: 15px;
+  padding: 4px;
   display: grid;
-  gap: 2px;
+  gap: 3px;
   border: 1px solid var(--card-border);
 }
 
 .ios-seg-btn {
-  border-radius: 10px;
-  padding: 7px 8px;
+  border-radius: 11px;
+  min-height: 36px;
+  padding: 7px 10px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--muted-foreground);
   transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   text-align: center;
@@ -289,7 +528,54 @@ body {
   box-shadow: var(--shadow-xs);
 }
 
-/* Tactile Card Swipe System (Study Deck) */
+/* ==========================================================================
+   6. True 3D Card Flip & Tactile Swipe Deck
+   ========================================================================== */
+
+.flip-scene {
+  perspective: 1200px;
+  width: 100%;
+}
+
+.flip-card {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  width: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-front {
+  position: relative;
+  transform: rotateY(0deg);
+}
+
+.flip-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  overflow-y: auto;
+}
+
+.flip-card.is-flipped .flip-front {
+  pointer-events: none;
+}
+
+.flip-card:not(.is-flipped) .flip-back {
+  pointer-events: none;
+}
+
 .swipe-card {
   position: relative;
   touch-action: pan-y;
@@ -313,10 +599,10 @@ body {
   position: absolute;
   top: 16px;
   z-index: 12;
-  padding: 6px 12px;
+  padding: 6px 13px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.02em;
   pointer-events: none;
   opacity: 0;
@@ -328,16 +614,16 @@ body {
 
 .swipe-left-hint {
   left: 16px;
-  color: var(--chart-4);
-  background: color-mix(in srgb, var(--chart-4) 14%, var(--card));
-  border: 1.5px solid color-mix(in srgb, var(--chart-4) 55%, transparent);
+  color: var(--brand-coral);
+  background: color-mix(in srgb, var(--brand-coral) 16%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--brand-coral) 58%, transparent);
 }
 
 .swipe-right-hint {
   right: 16px;
-  color: var(--chart-2);
-  background: color-mix(in srgb, var(--chart-2) 14%, var(--card));
-  border: 1.5px solid color-mix(in srgb, var(--chart-2) 55%, transparent);
+  color: var(--brand-emerald);
+  background: color-mix(in srgb, var(--brand-emerald) 16%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--brand-emerald) 58%, transparent);
 }
 
 .swipe-left-hint.is-visible,
@@ -348,10 +634,13 @@ body {
   transform: scale(1);
 }
 
-/* Reader Typography & Font-Size Modifiers */
+/* ==========================================================================
+   7. Reader Typography & Vivid Marker Highlights
+   ========================================================================== */
+
 .reader-text {
   font-size: 16.5px;
-  line-height: 1.92;
+  line-height: 1.94;
   letter-spacing: 0.005em;
   transition: font-size 0.18s ease, line-height 0.18s ease;
 }
@@ -359,112 +648,122 @@ body {
 .reader-font-sm,
 .reader-font-sm .reader-text {
   font-size: 14.5px;
-  line-height: 1.84;
+  line-height: 1.85;
 }
 
 .reader-font-md,
 .reader-font-md .reader-text {
   font-size: 16.5px;
-  line-height: 1.92;
+  line-height: 1.94;
 }
 
 .reader-font-lg,
 .reader-font-lg .reader-text {
   font-size: 19px;
-  line-height: 2.02;
+  line-height: 2.04;
 }
 
 .hl-word {
   cursor: pointer;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--chart-1) 14%, transparent);
-  border-bottom: 1.5px solid color-mix(in srgb, var(--chart-1) 68%, transparent);
-  transition: background-color 0.15s ease;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-amber) 14%, transparent) 0%, color-mix(in srgb, var(--brand-coral) 20%, transparent) 100%);
+  border-bottom: 2px solid color-mix(in srgb, var(--brand-coral) 76%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .hl-word:active {
-  background: color-mix(in srgb, var(--chart-1) 24%, transparent);
+  background: color-mix(in srgb, var(--brand-coral) 30%, transparent);
 }
 
 .hl-chunk {
   cursor: pointer;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--chart-2) 13%, transparent);
-  border-bottom: 1.5px dashed color-mix(in srgb, var(--chart-2) 72%, transparent);
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-emerald) 12%, transparent) 0%, color-mix(in srgb, var(--brand-emerald) 22%, transparent) 100%);
+  border-bottom: 2px dashed color-mix(in srgb, var(--brand-emerald) 80%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   transition: background-color 0.15s ease;
 }
 
 .hl-chunk:active {
-  background: color-mix(in srgb, var(--chart-2) 24%, transparent);
+  background: color-mix(in srgb, var(--brand-emerald) 32%, transparent);
 }
 
-/* Active Shadowing Sentence Highlight */
 .shadow-active {
-  background: color-mix(in srgb, var(--primary) 11%, var(--card));
-  border-left: 3px solid var(--primary);
-  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand-coral) 11%, var(--card));
+  border-left: 3.5px solid var(--brand-coral);
+  border-radius: 14px;
   padding: 10px 12px;
   margin-left: -12px;
   margin-right: -12px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-coral) 24%, transparent);
   transition: background-color 0.24s ease, box-shadow 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Color-Coded Morpheme Chips (Prefix / Root / Suffix) */
+/* ==========================================================================
+   8. 3-Color Semantic Morpheme Blocks (Amber Prefix / Emerald Root / Cobalt Suffix)
+   ========================================================================== */
+
 .morph-block {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 7px 12px 8px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
+  gap: 3px;
+  padding: 8px 13px 9px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border);
   background: var(--card);
-  min-width: 64px;
+  min-width: 68px;
   box-shadow: var(--shadow-xs);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
 }
 
 .morph-block.is-prefix {
-  border-color: color-mix(in srgb, var(--morph-prefix) 42%, var(--border));
-  background: color-mix(in srgb, var(--morph-prefix) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--morph-prefix) 50%, var(--border));
+  background: color-mix(in srgb, var(--morph-prefix) 11%, var(--card));
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--morph-prefix) 24%, transparent);
 }
 
 .morph-block.is-root {
-  border-color: color-mix(in srgb, var(--morph-root) 62%, var(--border));
-  background: color-mix(in srgb, var(--morph-root) 12%, var(--card));
-  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--morph-root) 32%, transparent);
+  border-color: color-mix(in srgb, var(--morph-root) 66%, var(--border));
+  background: color-mix(in srgb, var(--morph-root) 14%, var(--card));
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--morph-root) 32%, transparent), 0 6px 14px -4px color-mix(in srgb, var(--morph-root) 26%, transparent);
 }
 
 .morph-block.is-suffix {
-  border-color: color-mix(in srgb, var(--morph-suffix) 42%, var(--border));
-  background: color-mix(in srgb, var(--morph-suffix) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--morph-suffix) 50%, var(--border));
+  background: color-mix(in srgb, var(--morph-suffix) 11%, var(--card));
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--morph-suffix) 24%, transparent);
 }
 
 .morph-role {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.15;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .morph-block.is-prefix .morph-role {
-  color: var(--morph-prefix);
-  background: color-mix(in srgb, var(--morph-prefix) 14%, transparent);
+  color: color-mix(in srgb, var(--morph-prefix) 82%, var(--foreground));
+  background: color-mix(in srgb, var(--morph-prefix) 20%, transparent);
 }
 
 .morph-block.is-root .morph-role {
-  color: var(--morph-root);
-  background: color-mix(in srgb, var(--morph-root) 16%, transparent);
+  color: color-mix(in srgb, var(--morph-root) 86%, var(--foreground));
+  background: color-mix(in srgb, var(--morph-root) 22%, transparent);
 }
 
 .morph-block.is-suffix .morph-role {
-  color: var(--morph-suffix);
-  background: color-mix(in srgb, var(--morph-suffix) 14%, transparent);
+  color: color-mix(in srgb, var(--morph-suffix) 86%, var(--foreground));
+  background: color-mix(in srgb, var(--morph-suffix) 20%, transparent);
 }
 
 .morph-formula-cue {
@@ -472,36 +771,38 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 6px 13px;
   border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--card-border);
+  background: color-mix(in srgb, var(--brand-emerald) 9%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--brand-emerald) 28%, var(--card-border));
   font-size: 12px;
-  color: var(--muted-foreground);
+  color: var(--foreground);
 }
 
-/* Progress Ring & XP Bar */
+/* ==========================================================================
+   9. Progress Ring, XP Bar, Carousels & Cloze Utilities
+   ========================================================================== */
+
 .progress-ring-arc {
   transition: stroke-dashoffset 0.85s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
   transform-origin: center;
 }
 
 .xp-bar-track {
-  width: 44px;
-  height: 4px;
+  width: 42px;
+  height: 5px;
   border-radius: 999px;
-  background: var(--content);
+  background: color-mix(in srgb, var(--brand-amber) 22%, var(--content));
   overflow: hidden;
 }
 
 .xp-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--primary), var(--chart-5));
+  background: linear-gradient(90deg, var(--brand-amber), var(--brand-coral));
   transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Horizontal Swipeable Carousel */
 .carousel-track {
   display: flex;
   gap: 12px;
@@ -523,11 +824,10 @@ body {
   overflow: hidden;
 }
 
-/* Cloze & Utilities */
 .cloze-slot {
   display: inline-block;
   min-width: 72px;
-  border-bottom: 2px solid var(--primary);
+  border-bottom: 2.5px solid var(--primary);
   padding: 0 6px;
   color: var(--primary);
   font-weight: 700;
@@ -553,9 +853,12 @@ body {
   to { transform: rotate(360deg); }
 }
 
-/* Motion System */
+/* ==========================================================================
+   10. Motion System, Sprout Mascot Animations & Confetti Particles
+   ========================================================================== */
+
 .anim-page {
-  animation: pageIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: pageIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .anim-sheet {
@@ -563,15 +866,15 @@ body {
 }
 
 .anim-card {
-  animation: cardPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cardPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .anim-celebrate {
-  animation: celebratePop 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: celebratePop 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes pageIn {
-  from { opacity: 0; transform: translateY(7px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -581,17 +884,141 @@ body {
 }
 
 @keyframes cardPop {
-  from { opacity: 0; transform: scale(0.965) translateY(8px); }
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 @keyframes celebratePop {
   0% { opacity: 0; transform: scale(0.84) translateY(10px); }
-  52% { opacity: 1; transform: scale(1.045) translateY(-2px); }
+  52% { opacity: 1; transform: scale(1.05) translateY(-3px); }
   78% { transform: scale(0.985) translateY(0); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Sprout Mascot Living Animations */
+.sprout-bob {
+  animation: sproutBob 3.1s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.sprout-cheer {
+  animation: sproutBounce 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: center bottom;
+}
+
+.sprout-leaf-l {
+  animation: sproutLeafLeft 3.4s ease-in-out infinite;
+  transform-origin: 60px 44px;
+}
+
+.sprout-leaf-r {
+  animation: sproutLeafRight 3.4s ease-in-out infinite;
+  transform-origin: 60px 44px;
+}
+
+.sprout-sparkle {
+  animation: sproutSparkle 2.1s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes sproutBob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(1.2deg); }
+}
+
+@keyframes sproutBounce {
+  0%, 100% { transform: translateY(0px) scale(1, 1); }
+  35% { transform: translateY(-7px) scale(0.97, 1.04); }
+  65% { transform: translateY(0px) scale(1.03, 0.96); }
+}
+
+@keyframes sproutLeafLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-6deg); }
+}
+
+@keyframes sproutLeafRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes sproutSparkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.86); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+/* Confetti Burst Layer & Particles */
+.lexi-confetti-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.lexi-confetti-piece {
+  position: absolute;
+  top: -16px;
+  left: var(--x, 50%);
+  width: var(--w, 10px);
+  height: var(--h, 14px);
+  border-radius: var(--r, 3px);
+  background: var(--c, #FF6B4A);
+  opacity: 0;
+  transform: translate3d(0, 0, 0) rotate(0deg);
+  animation: lexiConfettiFall var(--dur, 1500ms) cubic-bezier(0.18, 0.65, 0.3, 1) var(--delay, 0ms) forwards;
+}
+
+@keyframes lexiConfettiFall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(calc(var(--dx, 40px) * 0.45), 18vh, 0) rotate(calc(var(--rot, 360deg) * 0.35)) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 40px), 102vh, 0) rotate(var(--rot, 540deg)) scale(0.75);
+  }
 }
 
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .tree-node { cursor: pointer; }
+
+/* ==========================================================================
+   11. Accessibility — Reduced Motion Support
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+
+  .anim-page,
+  .anim-sheet,
+  .anim-card,
+  .anim-celebrate,
+  .shimmer,
+  .sprout-bob,
+  .sprout-cheer,
+  .sprout-leaf-l,
+  .sprout-leaf-r,
+  .sprout-sparkle,
+  .lexi-confetti-piece {
+    animation: none !important;
+  }
+
+  .flip-card,
+  .swipe-card,
+  .progress-ring-arc,
+  .xp-bar-fill,
+  .btn-3d,
+  .m-tap {
+    transition-duration: 0.01ms !important;
+  }
+}
