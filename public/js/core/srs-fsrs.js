@@ -53,10 +53,16 @@ export function isDue(item, ref = nowMs()) {
 }
 
 export function getStage(item) {
-  if (!item || (item.reps || 0) === 0) return { label: '新学', color: 'var(--chart-5)' };
-  if ((item.stability || 0) < 3) return { label: '短期', color: 'var(--chart-3)' };
-  if ((item.stability || 0) < 14) return { label: '巩固', color: 'var(--chart-1)' };
-  return { label: '掌握', color: 'var(--chart-2)' };
+  if (!item || (item.reps || 0) === 0) {
+    return { label: '新学', color: 'var(--chart-5)', stageKey: 'seed', botanical: '种子', emoji: '🌰' };
+  }
+  if ((item.stability || 0) < 3) {
+    return { label: '短期', color: 'var(--chart-3)', stageKey: 'sprout', botanical: '嫩芽', emoji: '🌱' };
+  }
+  if ((item.stability || 0) < 14) {
+    return { label: '巩固', color: 'var(--chart-1)', stageKey: 'bloom', botanical: '开花', emoji: '🌸' };
+  }
+  return { label: '掌握', color: 'var(--chart-2)', stageKey: 'fruit', botanical: '硕果', emoji: '🍎' };
 }
 
 export function formatDur(ms) {
@@ -225,18 +231,242 @@ const LEARNER_TITLES = [
   { minLevel: 10, title: '语言大师', nextTitle: '语言大师 · 巅峰' }
 ];
 
-function computeStreakDays(history = {}) {
-  const t = nowMs();
+function toDayKey(ts) {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/**
+ * Calculates consecutive study streak while allowing Streak Freeze shields
+ * (`state.streakFreezes` or already recorded `state.streakFreezeUsedDates`)
+ * to bridge single-day gaps without breaking the streak.
+ */
+export function computeStreakWithFreeze(state = {}, refTime = nowMs()) {
+  const history = state?.history || {};
+  const recordedUsedSet = new Set(
+    Array.isArray(state?.streakFreezeUsedDates) ? state.streakFreezeUsedDates.filter(Boolean) : []
+  );
+  let freezesLeft = Math.max(
+    0,
+    Number.isFinite(Number(state?.streakFreezes)) ? Math.floor(Number(state.streakFreezes)) : 0
+  );
+
   let streak = 0;
+  let freezeUsed = 0;
+  const protectedDates = [];
+
   for (let i = 0; i < 365; i++) {
-    const dayKey = new Date(t - i * DAY_MS).toISOString().slice(0, 10);
-    if ((history[dayKey] || 0) > 0) {
+    const dayKey = toDayKey(refTime - i * DAY_MS);
+    const count = Number(history[dayKey] || 0);
+
+    if (count > 0) {
       streak++;
-    } else if (i > 0) {
-      break;
+      continue;
     }
+
+    // Today has a grace window until end of day; do not break or spend a shield on today.
+    if (i === 0) {
+      continue;
+    }
+
+    // Only bridge single-day gaps where the immediately preceding day had active study.
+    const prevKey = toDayKey(refTime - (i + 1) * DAY_MS);
+    const prevHasActivity = Number(history[prevKey] || 0) > 0;
+
+    if (prevHasActivity && recordedUsedSet.has(dayKey)) {
+      freezeUsed++;
+      protectedDates.push(dayKey);
+      continue;
+    }
+
+    if (prevHasActivity && freezesLeft > 0) {
+      freezesLeft--;
+      freezeUsed++;
+      protectedDates.push(dayKey);
+      continue;
+    }
+
+    break;
   }
-  return streak;
+
+  return {
+    streak,
+    freezeUsed,
+    freezesLeft,
+    protectedDates
+  };
+}
+
+/**
+ * Idempotently consumes 1 Streak Freeze shield if yesterday was missed while
+ * the day before yesterday had recorded study activity.
+ */
+export function applyStreakFreezeIfNeeded(state = {}, refTime = nowMs()) {
+  if (!state || typeof state !== 'object') {
+    return { applied: false, date: null, freezesLeft: 0 };
+  }
+  const history = state.history || {};
+  if (!Array.isArray(state.streakFreezeUsedDates)) {
+    state.streakFreezeUsedDates = [];
+  }
+  const currentFreezes = Math.max(
+    0,
+    Number.isFinite(Number(state.streakFreezes)) ? Math.floor(Number(state.streakFreezes)) : 0
+  );
+
+  const yesterdayKey = toDayKey(refTime - DAY_MS);
+  const dayBeforeKey = toDayKey(refTime - 2 * DAY_MS);
+
+  const yesterdayMissed = Number(history[yesterdayKey] || 0) <= 0;
+  const dayBeforeActive = Number(history[dayBeforeKey] || 0) > 0;
+  const alreadyProtected = state.streakFreezeUsedDates.includes(yesterdayKey);
+
+  if (yesterdayMissed && dayBeforeActive && !alreadyProtected && currentFreezes > 0) {
+    state.streakFreezes = currentFreezes - 1;
+    state.streakFreezeUsedDates.push(yesterdayKey);
+    return {
+      applied: true,
+      date: yesterdayKey,
+      freezesLeft: state.streakFreezes
+    };
+  }
+
+  return {
+    applied: false,
+    date: alreadyProtected ? yesterdayKey : null,
+    freezesLeft: currentFreezes
+  };
+}
+
+/**
+ * 6 Unlockable Achievement Badges Catalog
+ */
+export const BADGE_CATALOG = [
+  {
+    id: 'first_sprout',
+    title: '破土萌芽',
+    desc: '完成首次记忆复习',
+    emoji: '🌱',
+    color: 'var(--chart-2)',
+    accent: '#10b981',
+    check: (state) => {
+      const totalHistory = Object.values(state?.history || {}).reduce((sum, v) => sum + (Number(v) || 0), 0);
+      const anyWordRep = Object.values(state?.deckWords || {}).some(w => (Number(w?.reps) || 0) > 0);
+      const anyChunkRep = Object.values(state?.deckChunks || {}).some(c => (Number(c?.reps) || 0) > 0);
+      return totalHistory > 0 || anyWordRep || anyChunkRep;
+    }
+  },
+  {
+    id: 'streak_7',
+    title: '七日火焰',
+    desc: '连续学习 ≥ 7 天',
+    emoji: '🔥',
+    color: 'var(--chart-3)',
+    accent: '#f59e0b',
+    check: (state) => computeStreakWithFreeze(state).streak >= 7
+  },
+  {
+    id: 'root_gardener',
+    title: '词根园丁',
+    desc: '复习库词汇 ≥ 8 个',
+    emoji: '🌳',
+    color: 'var(--primary)',
+    accent: '#2563eb',
+    check: (state) => Object.keys(state?.deckWords || {}).length >= 8
+  },
+  {
+    id: 'chunk_artisan',
+    title: '语块匠人',
+    desc: '复习库 Chunk ≥ 4 组',
+    emoji: '🧩',
+    color: 'var(--chart-5)',
+    accent: '#0891b2',
+    check: (state) => Object.keys(state?.deckChunks || {}).length >= 4
+  },
+  {
+    id: 'mastery_bloom',
+    title: '长期硕果',
+    desc: '至少 1 个词条稳定度 ≥ 14 天',
+    emoji: '🍎',
+    color: 'var(--chart-4)',
+    accent: '#f43f5e',
+    check: (state) => {
+      const all = [
+        ...Object.values(state?.deckWords || {}),
+        ...Object.values(state?.deckChunks || {}),
+        ...(Array.isArray(state?.deckPatterns) ? state.deckPatterns : [])
+      ];
+      return all.some(item => (Number(item?.stability) || 0) >= 14);
+    }
+  },
+  {
+    id: 'writer_voice',
+    title: '主动输出家',
+    desc: '完成至少 1 篇微写作或口语练习',
+    emoji: '✍️',
+    color: 'var(--chart-6)',
+    accent: '#7c3aed',
+    check: (state) => (
+      (Array.isArray(state?.outputDrafts) && state.outputDrafts.length >= 1) ||
+      (Number(state?.speakingSessions) || 0) >= 1
+    )
+  }
+];
+
+/**
+ * Evaluates all 6 Achievement Badges against `state`, appends newly unlocked IDs
+ * into `state.unlockedBadges` (deduplicated), and returns detailed progress.
+ */
+export function evaluateBadges(state = {}) {
+  const canMutate = Boolean(state && typeof state === 'object');
+  if (canMutate && !Array.isArray(state.unlockedBadges)) {
+    state.unlockedBadges = [];
+  }
+  const existingList = canMutate
+    ? Array.from(new Set(state.unlockedBadges.filter(Boolean)))
+    : [];
+  if (canMutate) {
+    state.unlockedBadges = existingList;
+  }
+
+  const unlockedSet = new Set(existingList);
+  const newlyUnlocked = [];
+  const badges = BADGE_CATALOG.map((b) => {
+    const already = unlockedSet.has(b.id);
+    let met = false;
+    try {
+      met = Boolean(b.check(state));
+    } catch {
+      met = false;
+    }
+    const unlocked = already || met;
+    const justUnlocked = met && !already;
+
+    if (justUnlocked && canMutate) {
+      unlockedSet.add(b.id);
+      state.unlockedBadges.push(b.id);
+    }
+
+    const entry = {
+      id: b.id,
+      title: b.title,
+      desc: b.desc,
+      emoji: b.emoji,
+      color: b.color,
+      accent: b.accent,
+      unlocked,
+      justUnlocked
+    };
+    if (justUnlocked) newlyUnlocked.push(entry);
+    return entry;
+  });
+
+  const unlockedCount = badges.filter(b => b.unlocked).length;
+  return {
+    badges,
+    newlyUnlocked,
+    unlockedCount,
+    totalCount: BADGE_CATALOG.length
+  };
 }
 
 export function computeXpAndLevel(state = {}) {
@@ -251,6 +481,19 @@ export function computeXpAndLevel(state = {}) {
     if (level >= t.minLevel) tier = t;
   }
 
+  const streakInfo = computeStreakWithFreeze(state);
+  const storedBadges = new Set(Array.isArray(state?.unlockedBadges) ? state.unlockedBadges : []);
+  let badgesCount = 0;
+  for (const b of BADGE_CATALOG) {
+    let met = false;
+    try {
+      met = Boolean(b.check(state));
+    } catch {
+      met = false;
+    }
+    if (storedBadges.has(b.id) || met) badgesCount++;
+  }
+
   return {
     xp,
     level,
@@ -260,7 +503,14 @@ export function computeXpAndLevel(state = {}) {
     pct,
     title: tier.title,
     nextTitle: tier.nextTitle,
-    streak: computeStreakDays(state.history)
+    streak: streakInfo.streak,
+    streakFreezes: Math.max(
+      0,
+      Number.isFinite(Number(state?.streakFreezes)) ? Math.floor(Number(state.streakFreezes)) : 0
+    ),
+    freezesLeft: streakInfo.freezesLeft,
+    freezeUsed: streakInfo.freezeUsed,
+    badgesCount
   };
 }
 
