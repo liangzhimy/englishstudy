@@ -1,0 +1,109 @@
+/* LexiRoot Mobile Design System (Base foundation - enhanced by WT-1) */
+:root {
+  --background: #f6f7fb;
+  --sidebar: #ffffff;
+  --card: #ffffff;
+  --content: #eef1f7;
+  --border: #e2e6ef;
+  --card-border: #eaedf4;
+  --foreground: #111827;
+  --muted-foreground: #64748b;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --chart-1: #2563eb;
+  --chart-2: #059669;
+  --chart-3: #d97706;
+  --chart-4: #dc2626;
+  --chart-5: #0891b2;
+  --chart-6: #4f46e5;
+}
+[data-theme="dark"] {
+  --background: #0d1017;
+  --sidebar: #141923;
+  --card: #161c27;
+  --content: #1e2636;
+  --border: #283246;
+  --card-border: #222b3d;
+  --foreground: #f1f5f9;
+  --muted-foreground: #94a3b8;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --chart-1: #60a5fa;
+  --chart-2: #34d399;
+  --chart-3: #fbbf24;
+  --chart-4: #f87171;
+  --chart-5: #22d3ee;
+  --chart-6: #818cf8;
+}
+[data-theme="paper"] {
+  --background: #f6f1e7;
+  --sidebar: #fbf8f1;
+  --card: #fdfaf3;
+  --content: #ede5d6;
+  --border: #dfd5c2;
+  --card-border: #e6ddcc;
+  --foreground: #2c241b;
+  --muted-foreground: #7a6b59;
+  --primary: #b45309;
+  --primary-foreground: #ffffff;
+  --chart-1: #b45309;
+  --chart-2: #15803d;
+  --chart-3: #c2410c;
+  --chart-4: #be123c;
+  --chart-5: #0f766e;
+  --chart-6: #6d28d9;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--content);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.mobile-shell {
+  width: 100%;
+  max-width: 430px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--background);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 460px) {
+  .mobile-shell {
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.10);
+  }
+}
+.m-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; }
+.m-tap { transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease; cursor: pointer; }
+.m-tap:active { transform: scale(0.975); opacity: 0.9; }
+.m-soft { background: var(--content); border: 1px solid var(--card-border); border-radius: 14px; }
+.ios-seg { background: var(--content); border-radius: 12px; padding: 3px; display: grid; gap: 2px; }
+.ios-seg-btn { border-radius: 9px; padding: 7px 6px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); transition: all 0.16s ease; text-align: center; }
+.ios-seg-btn[data-active="true"] { background: var(--card); color: var(--foreground); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+.reader-text { font-size: 16px; line-height: 1.9; }
+.hl-word { cursor: pointer; padding: 1px 4px; border-radius: 6px; background: color-mix(in srgb, var(--chart-1) 15%, transparent); border-bottom: 1.5px solid color-mix(in srgb, var(--chart-1) 70%, transparent); }
+.hl-chunk { cursor: pointer; padding: 1px 4px; border-radius: 6px; background: color-mix(in srgb, var(--chart-2) 14%, transparent); border-bottom: 1.5px dashed color-mix(in srgb, var(--chart-2) 75%, transparent); }
+.morph-block { display: inline-flex; flex-direction: column; align-items: center; padding: 6px 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); min-width: 56px; }
+.morph-block.is-root { border-color: color-mix(in srgb, var(--primary) 60%, var(--border)); background: color-mix(in srgb, var(--primary) 10%, var(--card)); }
+.cloze-slot { display: inline-block; min-width: 72px; border-bottom: 2px solid var(--primary); padding: 0 6px; color: var(--primary); font-weight: 700; text-align: center; }
+.shimmer { background: linear-gradient(90deg, var(--content) 25%, var(--card-border) 50%, var(--content) 75%); background-size: 200% 100%; animation: shimmerAnim 1.4s infinite; }
+@keyframes shimmerAnim { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.spin { animation: spinAnim 0.85s linear infinite; }
+@keyframes spinAnim { to { transform: rotate(360deg); } }
+.anim-page { animation: pageIn 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-sheet { animation: sheetUp 0.26s cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-card { animation: cardPop 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes cardPop { from { opacity: 0; transform: scale(0.97) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.tree-node { cursor: pointer; }
