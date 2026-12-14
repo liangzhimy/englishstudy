@@ -1,11 +1,85 @@
-// AI Interactive Quiz & AI Writing Coach Output Studio (WT-4)
+// AI Interactive Quiz, Morpheme Builder Mini-Game & AI Writing Coach Output Studio (WT-4)
 import { ICONS } from '../core/icons.js';
 import { esc, normalizeWord, getCachedImage, recordTodayReview } from '../core/store.js';
-import { DAY_MS, nowMs, computeRetention, isDue, applyReview } from '../core/srs-fsrs.js';
+import { DAY_MS, nowMs, computeRetention, isDue, applyReview, evaluateBadges } from '../core/srs-fsrs.js';
 
-// Module-scoped quiz session trackers
+// Module-scoped session trackers
 let quizSessionXp = 0;
 let quizMissedWords = [];
+let morphemeSessionXp = 0;
+let morphemeNewBadges = [];
+
+/**
+ * Zero-specificity (:where) fallback styles for tactile 3D buttons & Morpheme Builder blocks.
+ */
+function ensureQuiz3dFallbackStyles() {
+  if (typeof document === 'undefined' || document.getElementById('wt4-quiz-3d-style')) return;
+  const style = document.createElement('style');
+  style.id = 'wt4-quiz-3d-style';
+  style.textContent = `
+    :where(.btn-3d-primary) {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border: 1px solid color-mix(in srgb, var(--primary) 80%, #000);
+      border-bottom: 4px solid color-mix(in srgb, var(--primary) 70%, #000);
+      border-radius: 18px;
+      transition: transform 0.14s ease, border-bottom-width 0.14s ease;
+    }
+    :where(.btn-3d-primary:active) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+    :where(.btn-3d-emerald) {
+      background: color-mix(in srgb, var(--chart-2) 13%, var(--card));
+      border: 1.5px solid color-mix(in srgb, var(--chart-2) 48%, var(--border));
+      border-bottom: 4px solid var(--chart-2);
+      color: var(--chart-2);
+      border-radius: 18px;
+      transition: transform 0.14s ease, border-bottom-width 0.14s ease;
+    }
+    :where(.btn-3d-emerald:active) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+    :where(.btn-3d-amber) {
+      background: color-mix(in srgb, var(--chart-3) 13%, var(--card));
+      border: 1.5px solid color-mix(in srgb, var(--chart-3) 48%, var(--border));
+      border-bottom: 4px solid var(--chart-3);
+      color: var(--chart-3);
+      border-radius: 18px;
+      transition: transform 0.14s ease, border-bottom-width 0.14s ease;
+    }
+    :where(.btn-3d-amber:active) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+    :where(.btn-3d-cobalt) {
+      background: color-mix(in srgb, var(--chart-1) 13%, var(--card));
+      border: 1.5px solid color-mix(in srgb, var(--chart-1) 48%, var(--border));
+      border-bottom: 4px solid var(--chart-1);
+      color: var(--chart-1);
+      border-radius: 18px;
+      transition: transform 0.14s ease, border-bottom-width 0.14s ease;
+    }
+    :where(.btn-3d-cobalt:active) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+    :where(.btn-3d-coral) {
+      background: color-mix(in srgb, var(--chart-4) 13%, var(--card));
+      border: 1.5px solid color-mix(in srgb, var(--chart-4) 48%, var(--border));
+      border-bottom: 4px solid var(--chart-4);
+      color: var(--chart-4);
+      border-radius: 18px;
+      transition: transform 0.14s ease, border-bottom-width 0.14s ease;
+    }
+    :where(.btn-3d-coral:active) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+  `;
+  document.head.appendChild(style);
+}
 
 // ============================================================================
 // 1. RICH OFFLINE FALLBACK QUIZ BANK
@@ -128,11 +202,535 @@ function buildOfflineFallbackQuiz(focus = 'mixed') {
 }
 
 // ============================================================================
-// 2. AI INTERACTIVE QUIZ SCREEN
+// 2. MORPHEME BUILDER BLOCK-ASSEMBLY MINI-GAME ENGINE
+// ============================================================================
+
+const FALLBACK_MORPHEME_PUZZLES = [
+  {
+    word: 'introspection',
+    ipa: '/ˌɪntrəˈspekʃn/',
+    pos: 'n.',
+    zh: '内省；自我反省；向内审视',
+    en: 'Examining one\'s own mental and emotional processes.',
+    formula: 'intro- (向内) + spect (看) + -ion (名词)',
+    example: 'Periods of solitude are often conducive to deep introspection.',
+    parts: [
+      { t: 'intro-', m: '向内', role: 'prefix' },
+      { t: 'spect', m: '看', role: 'root', root: true },
+      { t: '-ion', m: '名词', role: 'suffix' }
+    ]
+  },
+  {
+    word: 'deconstruct',
+    ipa: '/ˌdiːkənˈstrʌkt/',
+    pos: 'v.',
+    zh: '解构；深度拆解剖析',
+    en: 'Analyze by breaking into constituent parts.',
+    formula: 'de- (拆解) + con- (合) + struct (建造)',
+    example: 'Tenacious learners deconstruct unfamiliar ideas rather than memorizing fragments.',
+    parts: [
+      { t: 'de-', m: '拆解', role: 'prefix' },
+      { t: 'con-', m: '合', role: 'prefix' },
+      { t: 'struct', m: '建造', role: 'root', root: true }
+    ]
+  },
+  {
+    word: 'ambivalent',
+    ipa: '/æmˈbɪvələnt/',
+    pos: 'adj.',
+    zh: '矛盾心理的；既爱又恨的',
+    en: 'Having mixed feelings or contradictory ideas.',
+    formula: 'ambi- (两边) + val (力量) + -ent (形容词)',
+    example: 'Scientists remain ambivalent about offloading thinking to machines.',
+    parts: [
+      { t: 'ambi-', m: '两边', role: 'prefix' },
+      { t: 'val', m: '力量', role: 'root', root: true },
+      { t: '-ent', m: '形容词', role: 'suffix' }
+    ]
+  },
+  {
+    word: 'circumspect',
+    ipa: '/ˈsɜːkəmspekt/',
+    pos: 'adj.',
+    zh: '慎重的；周密的；审慎的',
+    en: 'Wary and unwilling to take unnecessary risks.',
+    formula: 'circum- (环顾四周) + spect (看)',
+    example: 'Regulators remain circumspect about autonomous systems.',
+    parts: [
+      { t: 'circum-', m: '环顾四周', role: 'prefix' },
+      { t: 'spect', m: '看', role: 'root', root: true }
+    ]
+  },
+  {
+    word: 'proliferate',
+    ipa: '/prəˈlɪfəreɪt/',
+    pos: 'v.',
+    zh: '激增；迅速扩散；大量涌现',
+    en: 'Increase rapidly in numbers; multiply.',
+    formula: 'proli- (后代) + fer (孕育) + -ate (动词)',
+    example: 'Generative algorithms proliferate at an unprecedented pace.',
+    parts: [
+      { t: 'proli-', m: '后代', role: 'prefix' },
+      { t: 'fer', m: '孕育', role: 'root', root: true },
+      { t: '-ate', m: '动词', role: 'suffix' }
+    ]
+  },
+  {
+    word: 'conducive',
+    ipa: '/kənˈdjuːsɪv/',
+    pos: 'adj.',
+    zh: '有助于……的；有益于促成的',
+    en: 'Making a certain outcome likely or possible.',
+    formula: 'con- (共同) + duc (引导) + -ive (形容词)',
+    example: 'Constant notifications are rarely conducive to deep work.',
+    parts: [
+      { t: 'con-', m: '共同', role: 'prefix' },
+      { t: 'duc', m: '引导', role: 'root', root: true },
+      { t: '-ive', m: '形容词', role: 'suffix' }
+    ]
+  }
+];
+
+const DISTRACTOR_AFFIXES = [
+  { t: 're-', m: '再次/回', role: 'prefix' },
+  { t: 'pre-', m: '在前', role: 'prefix' },
+  { t: 'sub-', m: '在下方', role: 'prefix' },
+  { t: 'trans-', m: '跨越', role: 'prefix' },
+  { t: 'anti-', m: '反对', role: 'prefix' },
+  { t: 'ex-', m: '向外/彻底', role: 'prefix' },
+  { t: 'un-', m: '否定', role: 'prefix' },
+  { t: 'inter-', m: '在…之间', role: 'prefix' },
+  { t: 'dict', m: '说/宣称', role: 'root' },
+  { t: 'port', m: '运载', role: 'root' },
+  { t: 'rupt', m: '打破', role: 'root' },
+  { t: 'ject', m: '投掷', role: 'root' },
+  { t: '-able', m: '可…的', role: 'suffix' },
+  { t: '-ment', m: '行为结果', role: 'suffix' },
+  { t: '-ity', m: '状态性质', role: 'suffix' },
+  { t: '-ous', m: '充满…的', role: 'suffix' },
+  { t: '-ize', m: '使…化', role: 'suffix' },
+  { t: '-ness', m: '名词性质', role: 'suffix' }
+];
+
+// Role color theme: Prefix = Amber, Root = Emerald, Suffix = Cobalt
+const MORPH_ROLE_THEME = {
+  prefix: { label: '前缀', color: 'var(--chart-3)', btnCls: 'btn-3d-amber' },
+  root: { label: '词根', color: 'var(--chart-2)', btnCls: 'btn-3d-emerald' },
+  suffix: { label: '后缀', color: 'var(--chart-1)', btnCls: 'btn-3d-cobalt' }
+};
+
+function inferMorphemeRole(part, idx, rootIdx) {
+  if (part.root || part.role === 'root') return 'root';
+  if (part.role === 'prefix') return 'prefix';
+  if (part.role === 'suffix') return 'suffix';
+  const tok = String(part.t || '').trim();
+  if (rootIdx >= 0) return idx < rootIdx ? 'prefix' : 'suffix';
+  if (tok.endsWith('-') && !tok.startsWith('-')) return 'prefix';
+  if (tok.startsWith('-')) return 'suffix';
+  return 'root';
+}
+
+function normalizePuzzleWord(raw) {
+  const partsRaw = Array.isArray(raw?.parts) ? raw.parts.filter(p => p && p.t) : [];
+  if (partsRaw.length < 2) return null;
+  const rootIdx = partsRaw.findIndex(p => p.root || p.role === 'root');
+  const parts = partsRaw.map((p, idx) => ({
+    t: String(p.t).trim(),
+    m: String(p.m || '').trim(),
+    role: inferMorphemeRole(p, idx, rootIdx)
+  }));
+  const formula = raw.formula || parts.map(p => `${p.t}${p.m ? ` (${p.m})` : ''}`).join(' + ');
+  const example = raw.sourceSentence || raw.example || raw.examples?.[0]?.en || '';
+  return {
+    word: String(raw.word || '').trim(),
+    ipa: raw.ipa || '',
+    pos: raw.pos || '',
+    zh: raw.zh || '',
+    en: raw.en || '',
+    formula,
+    example,
+    parts
+  };
+}
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildMorphemePuzzleBank(state, count = 5) {
+  const seen = new Set();
+  const candidates = [];
+
+  const deckWords = Object.values(state?.deckWords || {})
+    .sort((a, b) => computeRetention(a) - computeRetention(b));
+  const dbWords = Object.values(state?.wordsDb || {});
+
+  const addCandidate = (w) => {
+    const norm = normalizePuzzleWord(w);
+    if (!norm || !norm.word) return;
+    const k = norm.word.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    candidates.push(norm);
+  };
+
+  deckWords.forEach(addCandidate);
+  dbWords.forEach(addCandidate);
+  FALLBACK_MORPHEME_PUZZLES.forEach(addCandidate);
+
+  // Mix top priority deck words with shuffled variety so every session feels fresh
+  const top = shuffleArray(candidates.slice(0, Math.min(8, candidates.length)));
+  const rest = shuffleArray(candidates.slice(8));
+  return [...top, ...rest].slice(0, Math.min(count, candidates.length));
+}
+
+function setupMorphemeRound(ui) {
+  const puzzle = ui.morphemeBank?.[ui.morphemeIdx];
+  if (!puzzle) {
+    ui.morphemePool = [];
+    ui.morphemePicked = [];
+    ui.morphemeResult = null;
+    return;
+  }
+
+  const usedTokens = new Set(puzzle.parts.map(p => p.t.toLowerCase()));
+  const targetBlocks = puzzle.parts.map((p, idx) => ({
+    uid: `mb_${ui.morphemeIdx}_t_${idx}`,
+    t: p.t,
+    m: p.m,
+    role: p.role,
+    isDistractor: false
+  }));
+
+  // Pick 2 plausible distractors (preferring distinct tokens)
+  const distractorCandidates = shuffleArray(
+    DISTRACTOR_AFFIXES.filter(d => !usedTokens.has(d.t.toLowerCase()))
+  );
+  const distractorCount = puzzle.parts.length >= 4 ? 1 : 2;
+  const distractors = distractorCandidates.slice(0, distractorCount).map((d, idx) => ({
+    uid: `mb_${ui.morphemeIdx}_d_${idx}`,
+    t: d.t,
+    m: d.m,
+    role: d.role,
+    isDistractor: true
+  }));
+
+  let pool = shuffleArray([...targetBlocks, ...distractors]);
+  // Avoid trivially placing the exact answer sequence in order at index 0..n-1
+  const exactInOrder = puzzle.parts.every((p, i) => pool[i] && pool[i].t === p.t);
+  if (exactInOrder && pool.length > 2) {
+    pool = [...pool.slice(1), pool[0]];
+  }
+
+  ui.morphemePool = pool;
+  ui.morphemePicked = [];
+  ui.morphemeResult = null;
+}
+
+export function startMorphemeGame(ctx) {
+  ensureQuiz3dFallbackStyles();
+  const { ui, state } = ctx;
+  ctx.stopSpeaking();
+  ui.studyOpen = false;
+  ui.quizOpen = false;
+  ui.sheet = null;
+  ui.morphemeOpen = true;
+  ui.morphemeBank = buildMorphemePuzzleBank(state, 5);
+  ui.morphemeIdx = 0;
+  ui.morphemeScore = 0;
+  morphemeSessionXp = 0;
+  morphemeNewBadges = [];
+  setupMorphemeRound(ui);
+  ctx.playSound?.('tap');
+  ctx.render();
+}
+
+function renderQuizModeTabs(activeMode) {
+  return `
+    <div class="ios-seg grid-cols-4">
+      <button type="button" class="ios-seg-btn" data-action="start-ai-quiz" data-focus="mixed" data-active="${activeMode === 'mixed'}">综合混合</button>
+      <button type="button" class="ios-seg-btn" data-action="start-ai-quiz" data-focus="root" data-active="${activeMode === 'root'}">词根推义</button>
+      <button type="button" class="ios-seg-btn" data-action="start-ai-quiz" data-focus="chunk" data-active="${activeMode === 'chunk'}">Chunk 升级</button>
+      <button type="button" class="ios-seg-btn" data-action="start-morpheme-game" data-active="${activeMode === 'morpheme'}">🧩 词根积木</button>
+    </div>
+  `;
+}
+
+function renderMorphemeGameScreen(ctx) {
+  ensureQuiz3dFallbackStyles();
+  const { ui, state } = ctx;
+  const bank = Array.isArray(ui.morphemeBank) ? ui.morphemeBank : [];
+  const total = bank.length;
+  const puzzle = bank[ui.morphemeIdx];
+  const pct = total ? Math.round((ui.morphemeIdx / total) * 100) : 100;
+
+  // Completion Screen
+  if (!puzzle) {
+    const acc = total ? Math.round(((ui.morphemeScore || 0) / total) * 100) : 100;
+    const badgeEval = evaluateBadges(state);
+    const newIds = new Set(morphemeNewBadges.map(b => b.id));
+    return `
+      <div class="mobile-shell min-h-screen px-5 py-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <button type="button" data-action="close-quiz" class="m-tap w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center" aria-label="关闭">${ICONS.close}</button>
+          <span class="px-3 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-bold" style="color:var(--chart-2)">
+            🧩 词根积木拼装
+          </span>
+        </div>
+
+        <div class="my-auto py-5 text-center space-y-5 anim-card">
+          <div class="w-16 h-16 rounded-3xl mx-auto flex items-center justify-center shadow-md anim-celebrate"
+            style="background:color-mix(in srgb, var(--chart-2) 16%, var(--card)); color:var(--chart-2); border:1.5px solid color-mix(in srgb, var(--chart-2) 45%, var(--border));">
+            ${ICONS.puzzle}
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-2xl font-bold m-0">词根积木拼装通关！</h2>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">
+              拼对 <strong class="text-[var(--foreground)]">${ui.morphemeScore || 0} / ${total}</strong> 词 · 正确率 <strong style="color:var(--chart-2)">${acc}%</strong> · <strong style="color:var(--primary)">+${morphemeSessionXp} XP</strong>
+            </p>
+          </div>
+
+          <div class="m-card p-4 text-left space-y-2.5">
+            <div class="text-xs font-bold text-[var(--foreground)] flex items-center justify-between">
+              <span>本轮构词积木回顾</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">稳定度已加固</span>
+            </div>
+            <div class="space-y-2">
+              ${bank.map(item => `
+                <div class="m-soft px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <div class="min-w-0">
+                    <span class="font-mono font-bold text-[var(--foreground)]">${esc(item.word)}</span>
+                    <span class="text-[var(--muted-foreground)] ml-1.5">${esc(item.zh.split('；')[0])}</span>
+                  </div>
+                  <button type="button" data-action="speak" data-text="${esc(item.word)}"
+                    class="w-7 h-7 rounded-full bg-[var(--card)] inline-flex items-center justify-center shrink-0" aria-label="朗读">${ICONS.volume}</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          ${morphemeNewBadges.length > 0 ? `
+            <div class="m-card p-3.5 text-left space-y-2"
+              style="border-color:color-mix(in srgb, var(--chart-3) 50%, var(--border)); background:color-mix(in srgb, var(--chart-3) 8%, var(--card));">
+              <div class="text-xs font-bold" style="color:var(--chart-3)">🏆 解锁新成就徽章 (${badgeEval.unlockedCount}/${badgeEval.totalCount})</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${badgeEval.badges.filter(b => newIds.has(b.id)).map(b => `
+                  <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--card)] border border-[var(--border)]">
+                    ${b.emoji} ${esc(b.title)}
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="w-full space-y-2.5 pb-2">
+          <button type="button" data-action="start-morpheme-game"
+            class="btn-3d-primary m-tap w-full py-3.5 text-sm font-bold inline-flex items-center justify-center gap-1.5">
+            ${ICONS.puzzle}<span>再来一轮词根积木</span>
+          </button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-action="start-ai-quiz" data-focus="mixed"
+              class="m-tap py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold inline-flex items-center justify-center gap-1">
+              ${ICONS.quiz}<span>AI 综合测验</span>
+            </button>
+            <button type="button" data-action="close-quiz"
+              class="m-tap py-3 rounded-2xl bg-[var(--content)] text-xs font-semibold">
+              返回 App
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const poolMap = new Map((ui.morphemePool || []).map(b => [b.uid, b]));
+  const pickedUids = Array.isArray(ui.morphemePicked) ? ui.morphemePicked : [];
+  const pickedSet = new Set(pickedUids);
+  const slotCount = puzzle.parts.length;
+  const result = ui.morphemeResult;
+  const canSubmit = !result && pickedUids.length === slotCount;
+
+  return `
+    <div class="mobile-shell min-h-screen flex flex-col justify-between px-4 py-4">
+      <!-- Header + 4-Mode Segmented Control -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <button type="button" data-action="close-quiz"
+            class="m-tap w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center shrink-0" aria-label="关闭拼装游戏">${ICONS.close}</button>
+          <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300" style="width:${Math.max(8, pct)}%; background:linear-gradient(90deg, var(--chart-3), var(--chart-2));"></div>
+          </div>
+          <span class="text-xs font-mono font-bold text-[var(--muted-foreground)]">${ui.morphemeIdx + 1}/${total}</span>
+        </div>
+
+        ${renderQuizModeTabs('morpheme')}
+      </div>
+
+      <!-- Morpheme Builder Stage -->
+      <div class="flex-1 py-4 space-y-4 overflow-y-auto">
+        <!-- Prompt Card -->
+        <div class="m-card p-5 space-y-3 anim-card">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="px-2.5 py-0.5 rounded-full font-bold"
+              style="background:color-mix(in srgb, var(--chart-2) 14%, var(--card)); color:var(--chart-2);">
+              🧩 词根积木拼装
+            </span>
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">
+              ${esc(puzzle.pos || 'word')} · 需拼装 ${slotCount} 块
+            </span>
+          </div>
+
+          <div class="text-center space-y-1.5 py-1">
+            <div class="text-xl font-extrabold tracking-tight text-[var(--foreground)]">${esc(puzzle.zh)}</div>
+            ${puzzle.en ? `<p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">${esc(puzzle.en)}</p>` : ''}
+          </div>
+
+          <!-- Role Color Legend -->
+          <div class="flex items-center justify-center gap-3 pt-1 text-xs font-semibold">
+            <span class="inline-flex items-center gap-1" style="color:var(--chart-3)">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-3)"></span>前缀
+            </span>
+            <span class="inline-flex items-center gap-1" style="color:var(--chart-2)">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-2)"></span>词根
+            </span>
+            <span class="inline-flex items-center gap-1" style="color:var(--chart-1)">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span>后缀
+            </span>
+          </div>
+        </div>
+
+        <!-- Assembly Slots Dock -->
+        <div class="m-card p-4 space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-[var(--foreground)]">拼装卡槽（轻点已放积木可退回）</span>
+            ${!result && pickedUids.length > 0 ? `
+              <button type="button" data-action="morpheme-clear" class="m-tap text-xs font-semibold" style="color:var(--chart-4)">清空重试</button>
+            ` : ''}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2 py-2">
+            ${Array.from({ length: slotCount }).map((_, idx) => {
+              const uid = pickedUids[idx];
+              const blk = uid ? poolMap.get(uid) : null;
+              const roleMeta = blk ? (MORPH_ROLE_THEME[blk.role] || MORPH_ROLE_THEME.root) : null;
+              const expectedRole = MORPH_ROLE_THEME[puzzle.parts[idx].role] || MORPH_ROLE_THEME.root;
+
+              return `
+                ${idx > 0 ? `<span class="text-sm font-extrabold text-[var(--muted-foreground)]">+</span>` : ''}
+                ${blk ? `
+                  <button type="button" data-action="morpheme-unpick" data-uid="${esc(blk.uid)}" ${result ? 'disabled' : ''}
+                    class="${roleMeta.btnCls} m-tap px-3.5 py-2.5 min-w-[82px] text-center space-y-0.5">
+                    <div class="text-xs font-bold opacity-85">${roleMeta.label}</div>
+                    <div class="text-sm font-mono font-extrabold text-[var(--foreground)]">${esc(blk.t)}</div>
+                    ${blk.m ? `<div class="text-xs text-[var(--muted-foreground)]">${esc(blk.m)}</div>` : ''}
+                  </button>
+                ` : `
+                  <div class="px-3.5 py-3 min-w-[82px] rounded-2xl border-2 border-dashed text-center space-y-0.5"
+                    style="border-color:color-mix(in srgb, ${expectedRole.color} 45%, var(--border)); background:color-mix(in srgb, ${expectedRole.color} 5%, var(--content));">
+                    <div class="text-xs font-bold" style="color:${expectedRole.color}">${expectedRole.label}</div>
+                    <div class="text-xs font-mono text-[var(--muted-foreground)]">槽位 ${idx + 1}</div>
+                  </div>
+                `}
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Shuffled Morpheme Blocks Pool -->
+        ${!result ? `
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-[var(--muted-foreground)] px-1">选择积木按顺序拼装（含干扰词缀）</div>
+            <div class="grid grid-cols-2 gap-2.5">
+              ${(ui.morphemePool || []).map(blk => {
+                const isPicked = pickedSet.has(blk.uid);
+                const roleMeta = MORPH_ROLE_THEME[blk.role] || MORPH_ROLE_THEME.root;
+                return `
+                  <button type="button" data-action="morpheme-pick" data-uid="${esc(blk.uid)}" ${isPicked ? 'disabled' : ''}
+                    class="${roleMeta.btnCls} m-tap p-3 text-left flex items-center justify-between gap-2 transition"
+                    style="${isPicked ? 'opacity:0.35; transform:scale(0.96);' : ''}">
+                    <div class="min-w-0">
+                      <div class="text-sm font-mono font-extrabold text-[var(--foreground)] truncate">${esc(blk.t)}</div>
+                      <div class="text-xs text-[var(--muted-foreground)] truncate">${esc(blk.m || roleMeta.label)}</div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-bold shrink-0"
+                      style="background:color-mix(in srgb, ${roleMeta.color} 16%, var(--card)); color:${roleMeta.color};">
+                      ${roleMeta.label}
+                    </span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : `
+          <!-- Instant Etymology Formula Explanation Card -->
+          <div class="m-card p-4 space-y-3 anim-page"
+            style="border-color:${result.ok ? 'var(--chart-2)' : 'var(--chart-4)'}; background:color-mix(in srgb, ${result.ok ? 'var(--chart-2)' : 'var(--chart-4)'} 8%, var(--card));">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold" style="color:${result.ok ? 'var(--chart-2)' : 'var(--chart-4)'}">
+                ${result.ok ? `✓ 拼装精准！+${result.xpGain} XP · FSRS 稳定度提升` : `✗ 差一点点！正确拼装如下 (+${result.xpGain} XP)`}
+              </span>
+              <button type="button" data-action="speak" data-text="${esc(puzzle.word)}"
+                class="m-tap px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-semibold inline-flex items-center gap-1">
+                ${ICONS.volume}<span>朗读</span>
+              </button>
+            </div>
+
+            <div class="flex items-baseline gap-2 flex-wrap">
+              <span class="text-xl font-extrabold font-mono text-[var(--foreground)]">${esc(puzzle.word)}</span>
+              ${puzzle.ipa ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">${esc(puzzle.ipa)}</span>` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${puzzle.parts.map((p, i) => {
+                const rm = MORPH_ROLE_THEME[p.role] || MORPH_ROLE_THEME.root;
+                return `
+                  ${i > 0 ? `<span class="text-xs font-bold text-[var(--muted-foreground)]">+</span>` : ''}
+                  <span class="px-2.5 py-1 rounded-xl text-xs font-mono font-bold border"
+                    style="background:color-mix(in srgb, ${rm.color} 12%, var(--card)); border-color:color-mix(in srgb, ${rm.color} 40%, var(--border)); color:${rm.color};">
+                    ${esc(p.t)}${p.m ? ` (${esc(p.m)})` : ''}
+                  </span>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="text-xs font-mono text-[var(--muted-foreground)]">✦ 构词公式：${esc(puzzle.formula)}</div>
+            ${puzzle.example ? `<p class="text-xs leading-relaxed text-[var(--foreground)] m-0 pt-1 border-t border-[var(--card-border)]">${esc(puzzle.example)}</p>` : ''}
+          </div>
+        `}
+      </div>
+
+      <!-- Footer Tactile 3D CTA -->
+      <div class="pt-2 pb-1">
+        ${result ? `
+          <button type="button" data-action="morpheme-next"
+            class="btn-3d-primary m-tap w-full py-4 text-sm font-bold shadow-sm">
+            ${ui.morphemeIdx + 1 < total ? '下一关词根拼装 →' : '查看本轮拼装战绩 🏆'}
+          </button>
+        ` : `
+          <button type="button" data-action="morpheme-submit" ${canSubmit ? '' : 'disabled'}
+            class="${canSubmit ? 'btn-3d-primary' : 'bg-[var(--content)] text-[var(--muted-foreground)] rounded-2xl'} m-tap w-full py-4 text-sm font-bold transition">
+            ${canSubmit ? '校验词根拼装 ✓' : `还需放入 ${slotCount - pickedUids.length} 块词根积木`}
+          </button>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================================
+// 3. AI INTERACTIVE QUIZ SCREEN
 // ============================================================================
 
 export async function launchAiQuiz(ctx, focus = 'mixed') {
+  ensureQuiz3dFallbackStyles();
   const { ui, state, aiStatus } = ctx;
+  ui.morphemeOpen = false;
   ui.quizOpen = true;
   ui.quizFocus = focus;
   ui.quizLoading = true;
@@ -189,8 +787,107 @@ export function handleQuizAction(act, el, ctx) {
     case 'close-quiz':
       ctx.stopSpeaking();
       ui.quizOpen = false;
+      ui.morphemeOpen = false;
+      ctx.playSound?.('tap');
       ctx.render();
       return true;
+
+    case 'start-morpheme-game':
+      startMorphemeGame(ctx);
+      return true;
+
+    case 'morpheme-pick': {
+      const puzzle = ui.morphemeBank?.[ui.morphemeIdx];
+      const uid = el.dataset.uid;
+      if (!puzzle || !uid || ui.morphemeResult) return true;
+      if (!Array.isArray(ui.morphemePicked)) ui.morphemePicked = [];
+      if (ui.morphemePicked.includes(uid) || ui.morphemePicked.length >= puzzle.parts.length) return true;
+      ui.morphemePicked.push(uid);
+      ctx.playSound?.('tap');
+      ctx.render();
+      return true;
+    }
+
+    case 'morpheme-unpick': {
+      const uid = el.dataset.uid;
+      if (!uid || ui.morphemeResult) return true;
+      ui.morphemePicked = (ui.morphemePicked || []).filter(id => id !== uid);
+      ctx.playSound?.('tap');
+      ctx.render();
+      return true;
+    }
+
+    case 'morpheme-clear':
+      if (ui.morphemeResult) return true;
+      ui.morphemePicked = [];
+      ctx.playSound?.('tap');
+      ctx.render();
+      return true;
+
+    case 'morpheme-submit': {
+      const puzzle = ui.morphemeBank?.[ui.morphemeIdx];
+      if (!puzzle || ui.morphemeResult) return true;
+      const picked = ui.morphemePicked || [];
+      if (picked.length < puzzle.parts.length) {
+        ctx.showToast('请先把所有词根积木槽位拼满再提交');
+        return true;
+      }
+      const poolMap = new Map((ui.morphemePool || []).map(b => [b.uid, b]));
+      const assembledParts = picked.map(uid => poolMap.get(uid)).filter(Boolean);
+      const isRight = assembledParts.length === puzzle.parts.length &&
+        puzzle.parts.every((targetPart, i) =>
+          assembledParts[i].t.toLowerCase() === targetPart.t.toLowerCase()
+        );
+
+      const wordKey = normalizeWord(puzzle.word);
+      const deckWord = wordKey ? state.deckWords?.[wordKey] : null;
+      const t = nowMs();
+
+      if (isRight) {
+        ui.morphemeScore = (ui.morphemeScore || 0) + 1;
+        recordTodayReview(25);
+        morphemeSessionXp += 25;
+        if (deckWord) {
+          deckWord.stability = Math.round(Math.min(365, Math.max(1.0, (deckWord.stability || 1) * 1.25)) * 10) / 10;
+          deckWord.lastReviewed = t;
+          deckWord.nextReview = Math.max(deckWord.nextReview || t, t + Math.round(deckWord.stability * DAY_MS));
+        }
+        ui.morphemeResult = { ok: true, xpGain: 25 };
+        ctx.playSound?.('correct');
+        ctx.speakText(puzzle.word);
+      } else {
+        recordTodayReview(5);
+        morphemeSessionXp += 5;
+        ui.morphemeResult = { ok: false, xpGain: 5 };
+        ctx.playSound?.('wrong');
+      }
+
+      const evalRes = evaluateBadges(state);
+      if (evalRes.newlyUnlocked.length > 0) {
+        morphemeNewBadges = [...morphemeNewBadges, ...evalRes.newlyUnlocked];
+      }
+      ctx.saveState();
+      ctx.render();
+      return true;
+    }
+
+    case 'morpheme-next': {
+      ui.morphemeIdx = (ui.morphemeIdx || 0) + 1;
+      if (ui.morphemeIdx < (ui.morphemeBank?.length || 0)) {
+        setupMorphemeRound(ui);
+        ctx.playSound?.('tap');
+      } else {
+        const evalRes = evaluateBadges(state);
+        if (evalRes.newlyUnlocked.length > 0) {
+          morphemeNewBadges = [...morphemeNewBadges, ...evalRes.newlyUnlocked];
+        }
+        ctx.saveState();
+        ctx.playSound?.('victory');
+        ctx.launchConfetti?.({ particleCount: 75, spread: 75 });
+      }
+      ctx.render();
+      return true;
+    }
 
     case 'answer-quiz': {
       if (ui.quizSelected !== null) return true;
@@ -211,6 +908,7 @@ export function handleQuizAction(act, el, ctx) {
         if (deckWord) {
           deckWord.stability = Math.round(Math.min(365, (deckWord.stability || 1) * 1.12) * 10) / 10;
         }
+        ctx.playSound?.('correct');
       } else {
         recordTodayReview(5);
         quizSessionXp += 5;
@@ -222,8 +920,10 @@ export function handleQuizAction(act, el, ctx) {
           if (!quizMissedWords.includes(wordObj.word)) quizMissedWords.push(wordObj.word);
           ctx.maybeAutoTriggerImage(wordObj, 'forget');
         }
+        ctx.playSound?.('wrong');
       }
 
+      evaluateBadges(state);
       ctx.saveState();
       ctx.render();
       return true;
@@ -232,12 +932,22 @@ export function handleQuizAction(act, el, ctx) {
     case 'next-quiz':
       ui.quizIdx += 1;
       ui.quizSelected = null;
+      if (ui.quizIdx >= (ui.quizQuestions?.length || 0)) {
+        evaluateBadges(state);
+        ctx.saveState();
+        ctx.playSound?.('victory');
+        ctx.launchConfetti?.({ particleCount: 70, spread: 70 });
+      } else {
+        ctx.playSound?.('tap');
+      }
       ctx.render();
       return true;
 
     case 'quiz-review-missed': {
       const targetWord = quizMissedWords[0] || null;
       ui.quizOpen = false;
+      ui.morphemeOpen = false;
+      ctx.playSound?.('tap');
       ctx.startStudy('cloze', targetWord ? 'all' : 'weak', targetWord);
       return true;
     }
@@ -248,7 +958,13 @@ export function handleQuizAction(act, el, ctx) {
 }
 
 export function renderQuizScreen(ctx) {
+  ensureQuiz3dFallbackStyles();
   const { ui, state, aiStatus } = ctx;
+
+  if (ui.morphemeOpen) {
+    return renderMorphemeGameScreen(ctx);
+  }
+
   const total = ui.quizQuestions.length;
   const q = ui.quizQuestions[ui.quizIdx];
   const pct = total ? Math.round((ui.quizIdx / total) * 100) : 0;
@@ -272,12 +988,12 @@ export function renderQuizScreen(ctx) {
     return `
       <div class="mobile-shell min-h-screen p-6 flex flex-col justify-between">
         <div class="flex items-center justify-between">
-          <button type="button" data-action="close-quiz" class="m-tap w-9 h-9 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center">${ICONS.close}</button>
+          <button type="button" data-action="close-quiz" class="m-tap w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center" aria-label="关闭">${ICONS.close}</button>
           <span class="text-xs font-semibold text-[var(--muted-foreground)]">${esc(ui.quizTitle || 'AI 专项测验')}</span>
         </div>
 
         <div class="my-auto py-6 text-center space-y-5 anim-card">
-          <div class="w-16 h-16 rounded-3xl mx-auto flex items-center justify-center shadow-sm"
+          <div class="w-16 h-16 rounded-3xl mx-auto flex items-center justify-center shadow-sm anim-celebrate"
             style="background:color-mix(in srgb, var(--chart-2) 15%, var(--card)); color:var(--chart-2);">
             ${ICONS.check}
           </div>
@@ -308,13 +1024,19 @@ export function renderQuizScreen(ctx) {
 
         <div class="w-full space-y-2.5 pb-2">
           <button type="button" data-action="start-ai-quiz" data-focus="${esc(ui.quizFocus)}"
-            class="m-tap w-full py-3.5 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold inline-flex items-center justify-center gap-1.5">
+            class="btn-3d-primary m-tap w-full py-3.5 text-sm font-bold inline-flex items-center justify-center gap-1.5">
             ${ICONS.spark}<span>AI 再出一组新题</span>
           </button>
-          <button type="button" data-action="close-quiz"
-            class="m-tap w-full py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold">
-            返回 App
-          </button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-action="start-morpheme-game"
+              class="btn-3d-emerald m-tap py-3 text-xs font-bold inline-flex items-center justify-center gap-1">
+              <span>🧩 词根积木</span>
+            </button>
+            <button type="button" data-action="close-quiz"
+              class="m-tap py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold">
+              返回 App
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -333,18 +1055,14 @@ export function renderQuizScreen(ctx) {
       <div class="space-y-3">
         <div class="flex items-center justify-between gap-3">
           <button type="button" data-action="close-quiz"
-            class="m-tap w-9 h-9 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center shrink-0" aria-label="关闭测验">${ICONS.close}</button>
-          <div class="flex-1 h-1.5 rounded-full bg-[var(--content)] overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:var(--primary);"></div>
+            class="m-tap w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center shrink-0" aria-label="关闭测验">${ICONS.close}</button>
+          <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300" style="width:${Math.max(8, pct)}%; background:linear-gradient(90deg, var(--primary), var(--chart-2));"></div>
           </div>
           <span class="text-xs font-mono font-bold text-[var(--muted-foreground)]">${ui.quizIdx + 1}/${total}</span>
         </div>
 
-        <div class="ios-seg grid-cols-3">
-          <button type="button" class="ios-seg-btn" data-action="start-ai-quiz" data-focus="mixed" data-active="${ui.quizFocus === 'mixed'}">综合混合</button>
-          <button type="button" class="ios-seg-btn" data-action="start-ai-quiz" data-focus="root" data-active="${ui.quizFocus === 'root'}">词根推义</button>
-          <button type="button" class="ios-seg-btn" data-action="start-ai-quiz" data-focus="chunk" data-active="${ui.quizFocus === 'chunk'}">Chunk 升级</button>
-        </div>
+        ${renderQuizModeTabs(ui.quizFocus || 'mixed')}
       </div>
 
       <!-- Question Body -->
@@ -355,7 +1073,7 @@ export function renderQuizScreen(ctx) {
             <div class="flex items-center gap-1.5">
               ${q.targetWord ? `<span class="text-[var(--muted-foreground)] font-mono">${esc(q.targetWord)}</span>` : ''}
               <button type="button" data-action="speak" data-text="${esc((q.stem || '').replace(/_____/g, q.targetWord || ''))}"
-                class="m-tap w-7 h-7 rounded-full bg-[var(--content)] inline-flex items-center justify-center text-[var(--foreground)]" aria-label="朗读题干">${ICONS.volume}</button>
+                class="m-tap w-8 h-8 rounded-full bg-[var(--content)] inline-flex items-center justify-center text-[var(--foreground)]" aria-label="朗读题干">${ICONS.volume}</button>
             </div>
           </div>
           <p class="text-base font-semibold leading-relaxed m-0">${esc(q.stem)}</p>
@@ -398,7 +1116,7 @@ export function renderQuizScreen(ctx) {
         <!-- Instant Feedback & Etymology / Chunk Explanation -->
         ${answered ? `
           <div class="m-soft p-4 space-y-3 anim-page">
-            <div class="flex items-center justify-between text-xs font-bold">
+            <div class="flex items-center justify-between gap-2 text-xs font-bold flex-wrap">
               <span style="color:${isRight ? 'var(--chart-2)' : 'var(--chart-4)'}">
                 ${isRight ? '✓ 回答正确！+20 XP' : '✗ 记错啦 · 已自动 FSRS 降权并安排重练'}
               </span>
@@ -410,7 +1128,7 @@ export function renderQuizScreen(ctx) {
             ${cachedImg ? `
               <div class="rounded-xl overflow-hidden border border-[var(--border)]">
                 <img src="${esc(cachedImg.url)}" alt="助记图" class="w-full h-40 object-cover block" />
-                <div class="px-3 py-1 bg-[var(--card)] text-[11px] text-[var(--muted-foreground)]">✦ 视觉助记锁死词义</div>
+                <div class="px-3 py-1.5 bg-[var(--card)] text-xs text-[var(--muted-foreground)]">✦ 视觉助记锁死词义</div>
               </div>
             ` : imgBusy ? `
               <div class="h-24 rounded-xl shimmer flex items-center justify-center gap-2 text-xs text-[var(--muted-foreground)]">
@@ -430,7 +1148,7 @@ export function renderQuizScreen(ctx) {
       <div class="pt-2 pb-1">
         ${answered ? `
           <button type="button" data-action="next-quiz"
-            class="m-tap w-full py-4 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold shadow-sm">
+            class="btn-3d-primary m-tap w-full py-4 text-sm font-bold shadow-sm">
             ${ui.quizIdx + 1 < total ? '下一题 →' : '查看本轮成绩'}
           </button>
         ` : `<div class="text-center text-xs text-[var(--muted-foreground)] py-3">轻点 A / B / C / D 选项作答</div>`}
@@ -440,7 +1158,7 @@ export function renderQuizScreen(ctx) {
 }
 
 // ============================================================================
-// 3. UPGRADED AI WRITING COACH & OUTPUT STUDIO
+// 4. UPGRADED AI WRITING COACH & OUTPUT STUDIO
 // ============================================================================
 
 function pickOutputTargets(state, forceRefresh = false) {
@@ -658,12 +1376,14 @@ async function runAiWritingReview(ctx) {
 
   if (!aiStatus.online) {
     ui.outputReview = buildLocalOfflineReview(text, ui.outputTargets, ui.outputChunkTargets, wHits, cHits);
+    ctx.playSound?.('correct');
     ctx.showToast('当前离线 · 已生成本地初评与范文参考');
     ctx.render();
     return;
   }
 
   ui.outputLoading = true;
+  ctx.playSound?.('tap');
   ctx.render();
 
   try {
@@ -673,6 +1393,7 @@ async function runAiWritingReview(ctx) {
       targetChunks: ui.outputChunkTargets.map(c => c.phrase)
     });
     ui.outputReview = normalizeWritingReview(res, text, wHits, cHits, false);
+    ctx.playSound?.('correct');
     ctx.showToast(`AI 批改完成 · 综合得分 ${ui.outputReview.score} (${ui.outputReview.cefr})`);
   } catch (err) {
     ui.outputReview = buildLocalOfflineReview(text, ui.outputTargets, ui.outputChunkTargets, wHits, cHits);
@@ -730,16 +1451,27 @@ function saveOutputDraft(ctx) {
   });
   state.outputDrafts = state.outputDrafts.slice(0, 20);
 
+  // Evaluate achievement badges (e.g. writer_voice!)
+  const badgeRes = evaluateBadges(state);
+
   ui.outputText = '';
   ui.outputReview = null;
   ensureOutputTargets(ctx, true);
   ctx.saveState();
 
-  ctx.showToast(
-    hitTotal > 0
-      ? `微写作已保存！点亮 ${hitTotal} 项，记忆稳定度 +45% (+${xpGain} XP)`
-      : `微写作已保存！(+${xpGain} XP)`
-  );
+  if (badgeRes.newlyUnlocked.length > 0) {
+    const firstBadge = badgeRes.newlyUnlocked[0];
+    ctx.playSound?.('victory');
+    ctx.launchConfetti?.({ particleCount: 65, spread: 68 });
+    ctx.showToast(`🏆 解锁徽章「${firstBadge.title}」！微写作已保存 (+${xpGain} XP)`);
+  } else {
+    ctx.playSound?.('correct');
+    ctx.showToast(
+      hitTotal > 0
+        ? `微写作已保存！点亮 ${hitTotal} 项，记忆稳定度 +45% (+${xpGain} XP)`
+        : `微写作已保存！(+${xpGain} XP)`
+    );
+  }
   ctx.render();
 }
 
@@ -758,6 +1490,7 @@ export function handleOutputAction(act, el, ctx) {
     case 'shuffle-output-targets':
       ensureOutputTargets(ctx, true);
       ui.outputReview = null;
+      ctx.playSound?.('tap');
       ctx.render();
       return true;
 
@@ -769,6 +1502,7 @@ export function handleOutputAction(act, el, ctx) {
         const sep = cur && !/\s$/.test(cur) ? ' ' : '';
         ui.outputText = `${cur}${sep}${snippet} `;
         const ta = document.getElementById('m-output-ta');
+        ctx.playSound?.('tap');
         if (ta) {
           ta.value = ui.outputText;
           ta.focus();
@@ -788,6 +1522,7 @@ export function handleOutputAction(act, el, ctx) {
     case 'apply-polished-writing':
       if (ui.outputReview?.polished) {
         ui.outputText = ui.outputReview.polished;
+        ctx.playSound?.('tap');
         ctx.showToast('已将外刊润色范文填入编辑框，可继续打磨或保存');
         ctx.render();
       }
@@ -795,6 +1530,7 @@ export function handleOutputAction(act, el, ctx) {
 
     case 'dismiss-output-review':
       ui.outputReview = null;
+      ctx.playSound?.('tap');
       ctx.render();
       return true;
 
@@ -807,6 +1543,7 @@ export function handleOutputAction(act, el, ctx) {
       if (id && Array.isArray(state.outputDrafts)) {
         state.outputDrafts = state.outputDrafts.filter(d => d.id !== id);
         ctx.saveState();
+        ctx.playSound?.('tap');
         ctx.showToast('已删除该条写作记录');
         ctx.render();
       }
@@ -831,51 +1568,87 @@ function formatDraftTime(ts) {
   }
 }
 
+function renderScoreGaugeSvg(score, scoreColor) {
+  const safeScore = Math.max(0, Math.min(100, Number(score) || 0));
+  const r = 27;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - safeScore / 100);
+  return `
+    <div class="relative w-16 h-16 shrink-0 flex items-center justify-center">
+      <svg class="w-16 h-16 -rotate-90 block" viewBox="0 0 68 68" role="img" aria-label="写作综合得分 ${safeScore} 分">
+        <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--content)" stroke-width="6.5" />
+        <circle cx="34" cy="34" r="${r}" fill="none" stroke="${scoreColor}" stroke-width="6.5"
+          stroke-linecap="round"
+          stroke-dasharray="${circ.toFixed(1)}"
+          stroke-dashoffset="${offset.toFixed(1)}" />
+      </svg>
+      <div class="absolute inset-0 flex flex-col items-center justify-center">
+        <span class="text-lg font-extrabold tabular-nums leading-none" style="color:${scoreColor}">${safeScore}</span>
+        <span class="text-xs text-[var(--muted-foreground)] leading-none mt-0.5">分</span>
+      </div>
+    </div>
+  `;
+}
+
 function renderWritingCoachCard(review) {
   if (!review) return '';
   const scoreColor = review.score >= 85 ? 'var(--chart-2)' : (review.score >= 70 ? 'var(--chart-1)' : 'var(--chart-3)');
+  const tierLabel = review.score >= 90 ? '外刊主编级' : (review.score >= 80 ? '高阶学术范' : (review.score >= 68 ? '地道进阶' : '稳步提升'));
 
   return `
-    <section class="m-card p-4 space-y-3.5 anim-page" style="border-color:color-mix(in srgb, var(--primary) 35%, var(--border));">
-      <!-- Score & CEFR Band Header -->
+    <section class="m-card p-4 space-y-4 anim-page"
+      style="border-color:color-mix(in srgb, ${scoreColor} 42%, var(--border)); background:linear-gradient(180deg, color-mix(in srgb, ${scoreColor} 6%, var(--card)) 0%, var(--card) 42%);">
+      <!-- Editorial Score Ring & CEFR Band Header -->
       <div class="flex items-start justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-13 h-13 px-3 py-2 rounded-2xl text-center shrink-0"
-            style="background:color-mix(in srgb, ${scoreColor} 14%, var(--card)); border:1px solid color-mix(in srgb, ${scoreColor} 40%, var(--border));">
-            <div class="text-xl font-bold tabular-nums leading-none" style="color:${scoreColor}">${review.score}</div>
-            <div class="text-[10px] text-[var(--muted-foreground)] mt-0.5">综合分</div>
-          </div>
-          <div class="space-y-1">
+        <div class="flex items-center gap-3.5 min-w-0">
+          ${renderScoreGaugeSvg(review.score, scoreColor)}
+          <div class="space-y-1.5 min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-xs font-bold">AI 外刊写作教练点评</span>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold text-white" style="background:${scoreColor}">CEFR ${esc(review.cefr)}</span>
-              ${review.isOfflineFallback ? `<span class="px-2 py-0.5 rounded-full text-[10px] bg-[var(--content)] text-[var(--muted-foreground)]">离线初评</span>` : ''}
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-extrabold text-white shadow-xs" style="background:${scoreColor}">
+                CEFR ${esc(review.cefr)}
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold"
+                style="background:color-mix(in srgb, ${scoreColor} 14%, var(--card)); color:${scoreColor};">
+                ${tierLabel}
+              </span>
+              ${review.isOfflineFallback ? `<span class="px-2 py-0.5 rounded-full text-xs bg-[var(--content)] text-[var(--muted-foreground)]">离线初评</span>` : ''}
             </div>
-            <p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">${esc(review.summary)}</p>
+            <p class="text-xs text-[var(--foreground)] m-0 leading-relaxed">${esc(review.summary)}</p>
           </div>
         </div>
-        <button type="button" data-action="dismiss-output-review" class="w-7 h-7 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)] shrink-0" aria-label="收起批改">${ICONS.close}</button>
+        <button type="button" data-action="dismiss-output-review"
+          class="m-tap w-8 h-8 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)] shrink-0" aria-label="收起批改">${ICONS.close}</button>
       </div>
 
-      <!-- Grammar & Naturalness Fixes -->
+      <!-- Side-by-Side Original vs Upgraded Diff Pills -->
       ${review.fixes.length > 0 ? `
-        <div class="space-y-2">
-          <div class="text-xs font-bold flex items-center gap-1.5">
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold flex items-center gap-1.5 text-[var(--foreground)]">
             <span style="color:var(--chart-3)">✦</span>
-            <span>逐条语法与地道度优化建议</span>
+            <span>逐条原句 vs 升级对照</span>
           </div>
-          <div class="space-y-2">
+          <div class="space-y-2.5">
             ${review.fixes.map((f, i) => `
-              <div class="m-soft p-3 text-xs space-y-1">
+              <div class="m-soft p-3 text-xs space-y-2">
                 ${f.original || f.improved ? `
-                  <div class="flex flex-wrap items-center gap-1.5 font-mono">
-                    <span class="w-4 h-4 rounded-full bg-[var(--card)] text-[10px] font-bold inline-flex items-center justify-center shrink-0">${i + 1}</span>
-                    ${f.original ? `<span class="line-through text-[var(--muted-foreground)]">${esc(f.original)}</span>` : ''}
-                    ${f.original && f.improved ? `<span style="color:var(--primary)">→</span>` : ''}
-                    ${f.improved ? `<span class="font-semibold" style="color:var(--chart-2)">${esc(f.improved)}</span>` : ''}
+                  <div class="grid grid-cols-1 gap-1.5">
+                    ${f.original ? `
+                      <div class="flex items-start gap-2 rounded-xl px-2.5 py-1.5"
+                        style="background:color-mix(in srgb, var(--chart-4) 10%, var(--card)); border:1px solid color-mix(in srgb, var(--chart-4) 28%, var(--border));">
+                        <span class="px-1.5 py-0.5 rounded-md text-xs font-bold shrink-0 text-white" style="background:var(--chart-4)">原句 ${i + 1}</span>
+                        <span class="font-mono line-through text-[var(--muted-foreground)] leading-snug">${esc(f.original)}</span>
+                      </div>
+                    ` : ''}
+                    ${f.improved ? `
+                      <div class="flex items-start gap-2 rounded-xl px-2.5 py-1.5"
+                        style="background:color-mix(in srgb, var(--chart-2) 11%, var(--card)); border:1px solid color-mix(in srgb, var(--chart-2) 32%, var(--border));">
+                        <span class="px-1.5 py-0.5 rounded-md text-xs font-bold shrink-0 text-white" style="background:var(--chart-2)">升级</span>
+                        <span class="font-mono font-bold leading-snug" style="color:var(--chart-2)">${esc(f.improved)}</span>
+                      </div>
+                    ` : ''}
                   </div>
                 ` : ''}
-                ${f.reason ? `<div class="text-[var(--muted-foreground)] leading-relaxed">${esc(f.reason)}</div>` : ''}
+                ${f.reason ? `<div class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(f.reason)}</div>` : ''}
               </div>
             `).join('')}
           </div>
@@ -884,21 +1657,22 @@ function renderWritingCoachCard(review) {
 
       <!-- Native Economist-Style Polished Version -->
       ${review.polished ? `
-        <div class="rounded-2xl p-3.5 space-y-2"
-          style="background:color-mix(in srgb, var(--primary) 7%, var(--card)); border:1px solid color-mix(in srgb, var(--primary) 26%, var(--border));">
+        <div class="rounded-2xl p-3.5 space-y-2.5"
+          style="background:color-mix(in srgb, var(--primary) 8%, var(--card)); border:1.5px solid color-mix(in srgb, var(--primary) 30%, var(--border));">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold inline-flex items-center gap-1.5" style="color:var(--primary)">
               ${ICONS.wand}<span>外刊级润色范文（The Economist 风格）</span>
             </span>
             <button type="button" data-action="speak" data-text="${esc(review.polished)}"
-              class="m-tap px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-semibold inline-flex items-center gap-1 text-[var(--foreground)]">
+              class="m-tap px-3 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-semibold inline-flex items-center gap-1 text-[var(--foreground)]">
               ${ICONS.volume}<span>朗读</span>
             </button>
           </div>
           <p class="text-sm leading-relaxed font-medium m-0 text-[var(--foreground)]">${esc(review.polished)}</p>
           ${review.polishedZh ? `<p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">${esc(review.polishedZh)}</p>` : ''}
           <div class="pt-1 flex justify-end">
-            <button type="button" data-action="apply-polished-writing" class="m-tap text-xs font-semibold" style="color:var(--primary)">
+            <button type="button" data-action="apply-polished-writing"
+              class="btn-3d-cobalt m-tap px-3.5 py-2 text-xs font-bold">
               采用范文到编辑框 →
             </button>
           </div>
@@ -909,6 +1683,7 @@ function renderWritingCoachCard(review) {
 }
 
 export function renderOutputStudio(ctx) {
+  ensureQuiz3dFallbackStyles();
   const { state, ui, aiStatus } = ctx;
   ensureOutputTargets(ctx);
 
@@ -939,16 +1714,16 @@ export function renderOutputStudio(ctx) {
           </button>
         </div>
 
-        <!-- 4 Target Difficult Words (Green live highlight) -->
+        <!-- 4 Target Difficult Words (Emerald live highlight) -->
         <div class="space-y-1.5">
-          <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">目标难词（输入自动亮绿 · 轻点插入）</div>
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">目标难词（输入自动亮绿 · 轻点插入）</div>
           <div class="flex flex-wrap gap-1.5">
             ${words.map(w => {
               const hit = wHitSet.has(w.word);
               return `
                 <button type="button" data-action="insert-output-target" data-snippet="${esc(w.word)}" data-hint="${esc(w.zh || '')}"
                   data-output-word-chip="${esc(w.word)}"
-                  class="m-tap px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold transition"
+                  class="m-tap px-2.5 py-1.5 rounded-xl border text-xs font-mono font-semibold transition"
                   style="${hit
                     ? 'background:var(--chart-2); color:#ffffff; border-color:var(--chart-2);'
                     : 'background:var(--content); color:var(--foreground); border-color:transparent;'}">
@@ -959,9 +1734,9 @@ export function renderOutputStudio(ctx) {
           </div>
         </div>
 
-        <!-- 2 Target Chunks (Blue live highlight) -->
+        <!-- 2 Target Chunks (Cobalt live highlight) -->
         <div class="space-y-1.5">
-          <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">目标 Chunk 语块（输入自动亮蓝 · 轻点插入）</div>
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">目标 Chunk 语块（输入自动亮蓝 · 轻点插入）</div>
           <div class="flex flex-wrap gap-1.5">
             ${chunks.map(c => {
               const hit = cHitSet.has(c.id);
@@ -969,7 +1744,7 @@ export function renderOutputStudio(ctx) {
               return `
                 <button type="button" data-action="insert-output-target" data-snippet="${esc(insertPhrase)}" data-hint="${esc(c.zh || '')}"
                   data-output-chunk-chip="${esc(c.id)}"
-                  class="m-tap px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold transition"
+                  class="m-tap px-2.5 py-1.5 rounded-xl border text-xs font-mono font-semibold transition"
                   style="${hit
                     ? 'background:var(--chart-1); color:#ffffff; border-color:var(--chart-1);'
                     : 'background:var(--content); color:var(--foreground); border-color:transparent;'}">
@@ -985,16 +1760,15 @@ export function renderOutputStudio(ctx) {
           placeholder="试着用上面的高阶词和 Chunk 写 2~3 句英文思考，写完可一键请 AI 做外刊级批改润色…"
           class="w-full p-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-sm leading-relaxed focus:outline-none focus:border-[var(--primary)]">${esc(ui.outputText || '')}</textarea>
 
-        <!-- Action Buttons -->
-        <div class="space-y-2">
+        <!-- Tactile 3D Action Buttons -->
+        <div class="space-y-2.5">
           <button type="button" data-action="ai-review-writing" ${ui.outputLoading ? 'disabled' : ''}
-            class="m-tap w-full py-3 rounded-2xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
-            style="background:color-mix(in srgb, var(--primary) 10%, var(--card)); border-color:color-mix(in srgb, var(--primary) 45%, var(--border)); color:var(--primary);">
+            class="btn-3d-cobalt m-tap w-full py-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition">
             ${ui.outputLoading ? `${ICONS.loader}<span>${esc(aiStatus.llmModel)} 正在外刊级精批润色…</span>` : `${ICONS.wand}<span>AI 外刊级批改润色</span>`}
           </button>
 
           <button type="button" data-action="save-output"
-            class="m-tap w-full py-3.5 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold shadow-sm">
+            class="btn-3d-primary m-tap w-full py-3.5 text-xs font-bold shadow-sm">
             <span id="m-output-save-label">保存并奖励稳定度 +45%（已点亮 ${hitCount}/${total}）</span>
           </button>
         </div>
@@ -1006,28 +1780,28 @@ export function renderOutputStudio(ctx) {
       <!-- Recent Saved Drafts History -->
       ${drafts.length > 0 ? `
         <section class="m-card p-4 space-y-3">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <h4 class="text-xs font-bold m-0">近期微写作档案（${drafts.length}）</h4>
-            <span class="text-[11px] text-[var(--muted-foreground)]">每次主动输出均已奖励稳定度 +45%</span>
+            <span class="text-xs text-[var(--muted-foreground)]">每次主动输出均奖励 +45%</span>
           </div>
           <div class="space-y-2.5">
             ${drafts.slice(0, 6).map(d => `
               <div class="m-soft p-3 space-y-2">
-                <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+                <div class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
                   <div class="flex items-center gap-1.5">
                     <span class="font-mono">${esc(formatDraftTime(d.createdAt))}</span>
-                    ${d.score ? `<span class="px-1.5 py-0.5 rounded-md bg-[var(--card)] font-mono font-bold" style="color:var(--chart-2)">${d.score}分 · ${esc(d.cefr || 'C1')}</span>` : ''}
+                    ${d.score ? `<span class="px-2 py-0.5 rounded-md bg-[var(--card)] font-mono font-bold" style="color:var(--chart-2)">${d.score}分 · ${esc(d.cefr || 'C1')}</span>` : ''}
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <button type="button" data-action="speak" data-text="${esc(d.polished || d.text)}" class="w-6 h-6 rounded-full bg-[var(--card)] inline-flex items-center justify-center text-[var(--foreground)]" aria-label="朗读">${ICONS.volume}</button>
-                    <button type="button" data-action="delete-output-draft" data-id="${esc(d.id)}" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)]" aria-label="删除">×</button>
+                    <button type="button" data-action="speak" data-text="${esc(d.polished || d.text)}" class="w-7 h-7 rounded-full bg-[var(--card)] inline-flex items-center justify-center text-[var(--foreground)]" aria-label="朗读">${ICONS.volume}</button>
+                    <button type="button" data-action="delete-output-draft" data-id="${esc(d.id)}" class="px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)]" aria-label="删除">×</button>
                   </div>
                 </div>
                 <p class="text-xs leading-relaxed m-0 text-[var(--foreground)]">${esc(d.text)}</p>
                 ${(d.wordsUsed?.length || d.chunksUsed?.length) ? `
-                  <div class="flex flex-wrap gap-1">
-                    ${(d.wordsUsed || []).map(w => `<span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold" style="background:color-mix(in srgb, var(--chart-2) 15%, var(--card)); color:var(--chart-2);">✓ ${esc(w)}</span>`).join('')}
-                    ${(d.chunksUsed || []).map(c => `<span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold" style="background:color-mix(in srgb, var(--chart-1) 15%, var(--card)); color:var(--chart-1);">✓ ${esc(c)}</span>`).join('')}
+                  <div class="flex flex-wrap gap-1.5">
+                    ${(d.wordsUsed || []).map(w => `<span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold" style="background:color-mix(in srgb, var(--chart-2) 15%, var(--card)); color:var(--chart-2);">✓ ${esc(w)}</span>`).join('')}
+                    ${(d.chunksUsed || []).map(c => `<span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold" style="background:color-mix(in srgb, var(--chart-1) 15%, var(--card)); color:var(--chart-1);">✓ ${esc(c)}</span>`).join('')}
                   </div>
                 ` : ''}
               </div>
