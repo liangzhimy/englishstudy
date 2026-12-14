@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {
   DATA_DIR,
   IMAGES_DIR,
@@ -63,15 +65,61 @@ function restoreFile(filePath, snap) {
   }
 }
 
+function listDataDirFiles() {
+  if (!fs.existsSync(DATA_DIR)) return [];
+  return fs.readdirSync(DATA_DIR)
+    .map(name => path.join(DATA_DIR, name))
+    .filter(p => {
+      try { return fs.statSync(p).isFile(); } catch { return false; }
+    });
+}
+
+/**
+ * Low-level HTTP helper that returns raw body bytes & headers without automatic decompression,
+ * allowing strict verification of Content-Encoding: gzip and zlib.gunzipSync().
+ */
+function rawHttpRequest({ port, method = 'GET', reqPath = '/', headers = {}, body = null }) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        method,
+        path: reqPath,
+        headers
+      },
+      res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            rawBody: Buffer.concat(chunks)
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
 async function main() {
-  console.log('Running LexiRoot WT-5 backend & integration smoke tests...');
+  console.log('Running LexiRoot AI v3 Layer-1 backend & integration smoke tests...');
 
   const dataDirExisted = fs.existsSync(DATA_DIR);
+  const initialDataFiles = new Map();
+  for (const fp of listDataDirFiles()) {
+    initialDataFiles.set(fp, snapshotFile(fp));
+  }
   const cacheSnap = snapshotFile(CACHE_FILE);
   const stateSnap = snapshotFile(USER_STATE_FILE);
   const tempImagePath = path.join(IMAGES_DIR, '__smoke_test_img.png');
 
   let server = null;
+  let rateLimitServer = null;
 
   try {
     // 1. Module exports verification
@@ -195,7 +243,6 @@ async function main() {
       const baseTime = 1_750_000_000_000;
       const freshCard = { word: 'introspection', reps: 0, stability: 0.6, difficulty: 5.0, ease: 2.5, lapses: 0 };
 
-      // Retention bounds & monotonic decay
       assert.equal(computeRetention({ word: 'new' }, baseTime), 0.92);
       const r0 = computeRetention({ lastReviewed: baseTime, stability: 4 }, baseTime);
       const r2 = computeRetention({ lastReviewed: baseTime, stability: 4 }, baseTime + 2 * DAY_MS);
@@ -204,12 +251,10 @@ async function main() {
       assert.ok(r2 < r0 && r20 < r2);
       assert.ok(r20 >= 0.05 && r20 <= 1);
 
-      // Due checks & stages
       assert.equal(isDue({ nextReview: baseTime - 1000 }, baseTime), true);
       assert.equal(isDue({ nextReview: baseTime + 60_000 }, baseTime), false);
       assert.equal(getStage(freshCard).label, '新学');
 
-      // Schedule interval monotonicity across ratings 1 < 2 < 3 < 4
       const s1 = previewSchedule(freshCard, 1);
       const s2 = previewSchedule(freshCard, 2);
       const s3 = previewSchedule(freshCard, 3);
@@ -218,7 +263,6 @@ async function main() {
       assert.ok(s2.intervalMs < s3.intervalMs);
       assert.ok(s3.intervalMs < s4.intervalMs);
 
-      // Apply review updates state properly
       const card = { ...freshCard };
       applyReview(card, 3, baseTime);
       assert.equal(card.reps, 1);
@@ -229,7 +273,6 @@ async function main() {
       assert.equal(card.reps, 0);
       assert.equal(card.lapses, 1);
 
-      // Forecast, XP, and daily prescription
       const forecast = computeWorkloadForecast([card], 7);
       assert.equal(forecast.length, 7);
       const xpInfo = computeXpAndLevel({ xp: 520 });
@@ -266,12 +309,27 @@ async function main() {
     await runTest('HTTP /api/sync/state POST -> GET round-trip', async () => {
       const payload = {
         deckWords: {
-          conducive: { word: 'conducive', zh: '有助于……的', reps: 3, stability: 6.5 }
+          conducive: { word: 'conducive', zh: '有助于……的', reps: 3, stability: 6.5 },
+          introspection: { word: 'introspection', zh: '内省；自我反省', reps: 2, stability: 3.4 },
+          proliferate: { word: 'proliferate', zh: '激增；大量繁殖', reps: 1, stability: 1.5 },
+          resilient: { word: 'resilient', zh: '有韧性的；能迅速恢复的', reps: 4, stability: 18.0 }
         },
         deckChunks: {
-          chunk_conducive: { id: 'chunk_conducive', phrase: 'be conducive to', zh: '有助于' }
+          chunk_conducive: {
+            id: 'chunk_conducive',
+            phrase: 'be conducive to',
+            zh: '有助于',
+            example: 'Quiet study spaces are conducive to sustained introspection and deep reading.'
+          },
+          chunk_expense: {
+            id: 'chunk_expense',
+            phrase: 'at the expense of',
+            zh: '以……为代价',
+            example: 'Chasing speed often comes at the expense of long-term cognitive clarity.'
+          }
         },
-        xp: 310
+        xp: 310,
+        notes: 'A sufficiently long state payload to exceed 512 bytes for gzip compression smoke verification across /api/sync/state.'
       };
 
       const postRes = await fetch(`${baseUrl}/api/sync/state`, {
@@ -331,19 +389,194 @@ async function main() {
       assert.equal(traversalRes.status, 404);
     });
 
+    // 6. v3 AI Endpoints + Persistent Disk Cache Verification
+    await runTest('v3 POST /api/ai/translate-passage returns valid schema & hits disk cache on 2nd call', async () => {
+      const payload = {
+        passageId: '__smoke_v3_translate',
+        sentences: [
+          'Incessant notifications are rarely conducive to sustained introspection.',
+          'Tenacious learners deconstruct unfamiliar ideas systematically.'
+        ],
+        text: 'Incessant notifications are rarely conducive to sustained introspection. Tenacious learners deconstruct unfamiliar ideas systematically.'
+      };
+
+      const res1 = await fetch(`${baseUrl}/api/ai/translate-passage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res1.status, 200, `Expected 200 from /api/ai/translate-passage, got ${res1.status}`);
+      const d1 = await res1.json();
+      assert.ok(Array.isArray(d1.translations) && d1.translations.length >= 1, 'Expected non-empty translations array');
+
+      const res2 = await fetch(`${baseUrl}/api/ai/translate-passage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res2.status, 200);
+      const d2 = await res2.json();
+      assert.equal(d2.cached, true, 'Expected second identical /api/ai/translate-passage call to hit disk cache (cached: true)');
+      assert.deepEqual(d2.translations, d1.translations);
+    });
+
+    await runTest('v3 POST /api/ai/roleplay-chat returns valid schema & hits disk cache on 2nd call', async () => {
+      const payload = {
+        scenario: 'coffee_chat',
+        targetWords: ['introspection', 'conducive'],
+        targetChunks: ['be conducive to'],
+        history: [
+          { role: 'assistant', content: 'Morning! What kind of environment helps you concentrate best?' }
+        ],
+        message: 'Quiet mornings are really conducive to deep introspection.',
+        userMessage: 'Quiet mornings are really conducive to deep introspection.'
+      };
+
+      const res1 = await fetch(`${baseUrl}/api/ai/roleplay-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res1.status, 200, `Expected 200 from /api/ai/roleplay-chat, got ${res1.status}`);
+      const d1 = await res1.json();
+      const replyText = d1.reply ?? d1.assistantReply ?? d1.message;
+      assert.ok(typeof replyText === 'string' && replyText.trim().length > 0, 'Expected non-empty reply string');
+
+      const res2 = await fetch(`${baseUrl}/api/ai/roleplay-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res2.status, 200);
+      const d2 = await res2.json();
+      assert.equal(d2.cached, true, 'Expected second identical /api/ai/roleplay-chat call to hit disk cache (cached: true)');
+    });
+
+    await runTest('v3 POST /api/ai/story-radio returns valid schema & hits disk cache on 2nd call', async () => {
+      const payload = {
+        words: [
+          { word: 'introspection', zh: '内省' },
+          { word: 'conducive', zh: '有助于……的' },
+          { word: 'resilient', zh: '有韧性的' }
+        ],
+        chunks: [
+          { phrase: 'be conducive to', zh: '有助于' }
+        ],
+        topic: 'calm botanical morning study'
+      };
+
+      const res1 = await fetch(`${baseUrl}/api/ai/story-radio`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res1.status, 200, `Expected 200 from /api/ai/story-radio, got ${res1.status}`);
+      const d1 = await res1.json();
+      assert.ok(typeof d1.title === 'string' && d1.title.trim().length > 0, 'Expected non-empty story title');
+      const hasBody =
+        (Array.isArray(d1.sentences) && d1.sentences.length > 0) ||
+        (Array.isArray(d1.segments) && d1.segments.length > 0) ||
+        (typeof d1.story === 'string' && d1.story.trim().length > 0);
+      assert.ok(hasBody, 'Expected story-radio response to include sentences, segments, or story text');
+
+      const res2 = await fetch(`${baseUrl}/api/ai/story-radio`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res2.status, 200);
+      const d2 = await res2.json();
+      assert.equal(d2.cached, true, 'Expected second identical /api/ai/story-radio call to hit disk cache (cached: true)');
+    });
+
+    // 7. Gzip compression verification on static CSS and JSON >= 512 bytes
+    await runTest('Gzip compression on /styles/design-system.css and JSON responses >= 512 bytes', async () => {
+      const cssResp = await rawHttpRequest({
+        port,
+        method: 'GET',
+        reqPath: '/styles/design-system.css',
+        headers: { 'Accept-Encoding': 'gzip' }
+      });
+      assert.equal(cssResp.status, 200);
+      assert.equal(
+        cssResp.headers['content-encoding'],
+        'gzip',
+        'Expected Content-Encoding: gzip on /styles/design-system.css'
+      );
+      const cssDecompressed = zlib.gunzipSync(cssResp.rawBody).toString('utf8');
+      assert.ok(cssDecompressed.length > 50, 'Expected valid decompressed CSS content');
+
+      const jsonResp = await rawHttpRequest({
+        port,
+        method: 'GET',
+        reqPath: '/api/sync/state',
+        headers: { 'Accept-Encoding': 'gzip' }
+      });
+      assert.equal(jsonResp.status, 200);
+      assert.equal(
+        jsonResp.headers['content-encoding'],
+        'gzip',
+        'Expected Content-Encoding: gzip on /api/sync/state JSON >= 512 bytes'
+      );
+      const jsonDecompressed = zlib.gunzipSync(jsonResp.rawBody).toString('utf8');
+      assert.ok(Buffer.byteLength(jsonDecompressed, 'utf8') >= 512);
+      const parsed = JSON.parse(jsonDecompressed);
+      assert.equal(parsed.ok, true);
+      assert.equal(parsed.state?.xp, 310);
+    });
+
+    // 8. Rate-limiting verification on ephemeral server instance
+    await runTest('Per-IP AI rate limiting returns HTTP 429 once limit is exceeded', async () => {
+      rateLimitServer = createServer({ rateLimitMax: 3, rateLimitWindowMs: 60_000 });
+      await new Promise(resolve => rateLimitServer.listen(0, '127.0.0.1', resolve));
+      const rlPort = rateLimitServer.address().port;
+      const rlBaseUrl = `http://127.0.0.1:${rlPort}`;
+
+      const statuses = [];
+      for (let i = 1; i <= 4; i++) {
+        const r = await fetch(`${rlBaseUrl}/api/ai/translate-passage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            passageId: `__smoke_rl_${i}`,
+            sentences: [`Rate limit verification sentence number ${i} for LexiRoot.`],
+            text: `Rate limit verification sentence number ${i} for LexiRoot.`
+          })
+        });
+        statuses.push(r.status);
+      }
+
+      assert.equal(statuses[0], 200, `Request 1 should pass (got ${statuses[0]})`);
+      assert.equal(statuses[1], 200, `Request 2 should pass (got ${statuses[1]})`);
+      assert.equal(statuses[2], 200, `Request 3 should pass (got ${statuses[2]})`);
+      assert.equal(statuses[3], 429, `Request 4 should be rate-limited with 429 (got ${statuses[3]})`);
+    });
+
     console.log(`\nAll ${passed} smoke tests passed!`);
   } finally {
+    if (rateLimitServer) {
+      await new Promise(resolve => rateLimitServer.close(resolve));
+    }
     if (server) {
       await new Promise(resolve => server.close(resolve));
     }
     if (fs.existsSync(tempImagePath)) {
       fs.unlinkSync(tempImagePath);
     }
+
+    // Restore original snapshots and clean up any newly created cache/temp files in DATA_DIR
     restoreFile(CACHE_FILE, cacheSnap);
     restoreFile(USER_STATE_FILE, stateSnap);
+    for (const [fp, snap] of initialDataFiles.entries()) {
+      restoreFile(fp, snap);
+    }
+    for (const fp of listDataDirFiles()) {
+      if (!initialDataFiles.has(fp) && fp !== CACHE_FILE && fp !== USER_STATE_FILE) {
+        try { fs.unlinkSync(fp); } catch {}
+      }
+    }
     getImageCache(true);
 
-    // If data/ did not exist before smoke tests, remove empty dirs created during test
     if (!dataDirExisted) {
       try {
         if (fs.existsSync(IMAGES_DIR) && fs.readdirSync(IMAGES_DIR).length === 0) fs.rmdirSync(IMAGES_DIR);
