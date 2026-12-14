@@ -407,7 +407,8 @@ async function main() {
       });
       assert.equal(res1.status, 200, `Expected 200 from /api/ai/translate-passage, got ${res1.status}`);
       const d1 = await res1.json();
-      assert.ok(Array.isArray(d1.translations) && d1.translations.length >= 1, 'Expected non-empty translations array');
+      const sents1 = d1.sentences || d1.translations;
+      assert.ok(Array.isArray(sents1) && sents1.length >= 1, 'Expected non-empty sentences array');
 
       const res2 = await fetch(`${baseUrl}/api/ai/translate-passage`, {
         method: 'POST',
@@ -416,8 +417,9 @@ async function main() {
       });
       assert.equal(res2.status, 200);
       const d2 = await res2.json();
+      const sents2 = d2.sentences || d2.translations;
       assert.equal(d2.cached, true, 'Expected second identical /api/ai/translate-passage call to hit disk cache (cached: true)');
-      assert.deepEqual(d2.translations, d1.translations);
+      assert.deepEqual(sents2, sents1);
     });
 
     await runTest('v3 POST /api/ai/roleplay-chat returns valid schema & hits disk cache on 2nd call', async () => {

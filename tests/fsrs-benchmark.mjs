@@ -328,8 +328,10 @@ function main() {
   // 5. Optional v3 WT-4 gamification exports (evaluateBadges & computeStreakWithFreeze)
   if (typeof fsrs.evaluateBadges === 'function') {
     check('v3 evaluateBadges() contract & badge unlocking', () => {
-      const emptyRes = fsrs.evaluateBadges({ deckWords: {}, deckChunks: {}, history: {}, xp: 0 });
-      assert.ok(Array.isArray(emptyRes), 'evaluateBadges must return an array');
+      const emptyState = { deckWords: {}, deckChunks: {}, history: {}, xp: 0, unlockedBadges: [] };
+      const emptyRes = fsrs.evaluateBadges(emptyState);
+      assert.ok(emptyRes && Array.isArray(emptyRes.badges) && emptyRes.badges.length === 6, 'evaluateBadges must return { badges[6], unlockedCount, totalCount }');
+      assert.equal(emptyRes.unlockedCount, 0);
 
       const richWords = {};
       for (let i = 0; i < 15; i++) {
@@ -340,15 +342,23 @@ function main() {
       for (let d = 0; d < 10; d++) {
         richHistory[new Date(today - d * DAY_MS).toISOString().slice(0, 10)] = 15;
       }
-      const richRes = fsrs.evaluateBadges({
+      const richState = {
         deckWords: richWords,
-        deckChunks: { c1: { id: 'c1', reps: 3, stability: 15 } },
+        deckChunks: {
+          c1: { id: 'c1', reps: 3, stability: 15 },
+          c2: { id: 'c2', reps: 2, stability: 5 },
+          c3: { id: 'c3', reps: 1, stability: 2 },
+          c4: { id: 'c4', reps: 1, stability: 2 }
+        },
         history: richHistory,
         xp: 2000,
         speakingSessions: 5,
-        outputDrafts: [{ text: 'sample' }, { text: 'sample 2' }]
-      });
-      assert.ok(Array.isArray(richRes) && richRes.length >= emptyRes.length);
+        outputDrafts: [{ text: 'sample' }, { text: 'sample 2' }],
+        unlockedBadges: []
+      };
+      const richRes = fsrs.evaluateBadges(richState);
+      assert.ok(richRes && Array.isArray(richRes.badges) && richRes.unlockedCount === 6, `Expected all 6 badges unlocked, got ${richRes?.unlockedCount}`);
+      assert.equal(richState.unlockedBadges.length, 6);
     });
   } else {
     console.log('  INFO  evaluateBadges not yet exported (pre-WT-4 merge); will be auto-verified post-merge.');
@@ -359,20 +369,19 @@ function main() {
       const t = Date.now();
       const dayKey = (offset) => new Date(t - offset * DAY_MS).toISOString().slice(0, 10);
 
-      // Consecutive 3 days with a 1-day gap bridged by freeze
+      // Consecutive 3 active days with a 1-day gap bridged by 1 freeze shield
       const history = {
         [dayKey(0)]: 5,
         // gap on day 1
         [dayKey(2)]: 8,
         [dayKey(3)]: 6
       };
-      const withFreeze = fsrs.computeStreakWithFreeze(history, 1, []);
-      const streakVal = typeof withFreeze === 'number' ? withFreeze : withFreeze?.streak;
-      assert.ok(Number.isFinite(streakVal) && streakVal >= 3, `Expected bridged streak >= 3, got ${JSON.stringify(withFreeze)}`);
+      const withFreeze = fsrs.computeStreakWithFreeze({ history, streakFreezes: 1, streakFreezeUsedDates: [] }, t);
+      assert.ok(Number.isFinite(withFreeze?.streak) && withFreeze.streak >= 3, `Expected bridged streak >= 3, got ${JSON.stringify(withFreeze)}`);
+      assert.equal(withFreeze.freezeUsed, 1);
 
-      const zeroRes = fsrs.computeStreakWithFreeze({}, 0, []);
-      const zeroVal = typeof zeroRes === 'number' ? zeroRes : zeroRes?.streak;
-      assert.equal(zeroVal, 0, 'Empty history with 0 freezes must yield 0 streak');
+      const zeroRes = fsrs.computeStreakWithFreeze({ history: {}, streakFreezes: 0, streakFreezeUsedDates: [] }, t);
+      assert.equal(zeroRes?.streak, 0, 'Empty history with 0 freezes must yield 0 streak');
     });
   } else {
     console.log('  INFO  computeStreakWithFreeze not yet exported (pre-WT-4 merge); will be auto-verified post-merge.');
