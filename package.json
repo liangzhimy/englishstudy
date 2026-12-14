@@ -1,0 +1,13 @@
+{
+  "name": "lexiroot-ai-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-powered mobile-first English learning PWA with etymology root trees, lexical chunks, interactive quizzes, Ebbinghaus spaced repetition, and smart mnemonic image generation.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
