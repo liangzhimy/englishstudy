@@ -1,14 +1,23 @@
 import { ICONS } from './core/icons.js';
 import { SAMPLE_PASSAGES } from './core/data-seed.js';
-import { aiStatus, checkBackendHealth, apiPost, fetchCachedImagesList, syncStateToServer, loadStateFromServer } from './core/api.js';
+import {
+  aiStatus, checkBackendHealth, apiPost, fetchCachedImagesList,
+  syncStateToServer, loadStateFromServer,
+  translatePassage, roleplayChat, generateStoryRadio
+} from './core/api.js';
 import {
   state, ui, saveState, resetState, esc, showToast, speakText, stopSpeaking,
   normalizeWord, getDueItems, getWordsForRoot, findWord, getCachedImage,
   getPassageViewData, mergeAiPassageResult
 } from './core/store.js';
+import {
+  initA11yAndErrorBoundary, renderErrorBanner, handleA11yAction, safeRender
+} from './core/a11y-perf.js';
 import { applyTheme, renderMorphemes, renderBottomSheetFrame, renderBusyOverlay } from './features/ui-kit.js';
+import { playSound, launchConfetti, renderOnboarding, handleOnboardingAction } from './features/mascot-delight.js';
 import { renderTodayTab } from './features/today-view.js';
 import { renderReadTab, bindReaderEvents, handleReaderAction, stopShadowing } from './features/reader-view.js';
+import { openSpeakingCoach, stopStoryRadio, renderSpeakingScreen, bindSpeakingEvents, handleSpeakingAction } from './features/speaking-coach.js';
 import { renderTreeTab, bindTreeEvents, handleTreeAction } from './features/etymology-tree.js';
 import { renderCurveTab, bindCurveEvents, handleCurveAction } from './features/curve-view.js';
 import { startStudy, renderStudyScreen, bindStudyEvents, handleStudyAction } from './features/study-deck.js';
@@ -98,11 +107,17 @@ const ctx = {
   stopSpeaking,
   esc,
   apiPost: (ep, payload) => apiPost(ep, payload, state.settings.apiBase),
+  translatePassage: (payload) => translatePassage(payload, state.settings.apiBase),
+  roleplayChat: (payload) => roleplayChat(payload, state.settings.apiBase),
+  generateStoryRadio: (payload) => generateStoryRadio(payload, state.settings.apiBase),
   requestMnemonicImage,
   maybeAutoTriggerImage,
   runAiPassageAnalysis,
   startStudy: (mode, filter, focusWord) => startStudy(ctx, mode, filter, focusWord),
-  launchAiQuiz: (focus) => launchAiQuiz(ctx, focus)
+  launchAiQuiz: (focus) => launchAiQuiz(ctx, focus),
+  openSpeakingCoach: (mode) => openSpeakingCoach(ctx, mode),
+  playSound: (type, combo = 1) => playSound(type, state.settings.soundEnabled !== false, combo),
+  launchConfetti: (opts) => launchConfetti(opts)
 };
 
 function renderBottomSheet() {
@@ -252,7 +267,8 @@ function renderBottomSheet() {
   } else if (ui.sheet.type === 'settings') {
     const st = ui.settingsTab;
     const pol = state.settings.imagePolicy || 'pain_point';
-    const theme = state.settings.theme || 'light';
+    const theme = state.settings.theme || 'sunlight';
+    const soundOn = state.settings.soundEnabled !== false;
     const policies = [
       { id: 'pain_point', title: '痛点自动触发（推荐）', desc: '刷卡点「忘记」或测验答错时自动生图，几张卡后重练瞬间锁死记忆。' },
       { id: 'root_anchor', title: '词根母图优先（1图记全族）', desc: '1 张核心词根意象母图锚定整棵词根树，省 80% 费用。' },
@@ -263,13 +279,40 @@ function renderBottomSheet() {
       <div class="space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-bold m-0">偏好、主题与云同步</h3>
-          <button type="button" data-action="close-sheet" class="w-8 h-8 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]">${ICONS.close}</button>
+          <button type="button" data-action="close-sheet" class="w-9 h-9 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="关闭设置">${ICONS.close}</button>
         </div>
-        <!-- Theme Switcher -->
-        <div class="ios-seg grid-cols-3">
-          <button type="button" class="ios-seg-btn" data-action="set-theme" data-theme="light" data-active="${theme === 'light'}">☀ 浅色</button>
-          <button type="button" class="ios-seg-btn" data-action="set-theme" data-theme="paper" data-active="${theme === 'paper'}">📖 护眼暖纸</button>
-          <button type="button" class="ios-seg-btn" data-action="set-theme" data-theme="dark" data-active="${theme === 'dark'}">🌙 深色</button>
+        <!-- 4-Theme Switcher -->
+        <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="主题切换">
+          <button type="button" class="m-tap px-2 py-2.5 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1" data-action="set-theme" data-theme="sunlight"
+            style="${theme === 'sunlight' ? 'border-color:var(--primary); background:color-mix(in srgb, var(--primary) 12%, var(--card)); color:var(--primary);' : 'border-color:var(--border); background:var(--card); color:var(--foreground);'}">
+            <span>🌻</span><span>日光</span>
+          </button>
+          <button type="button" class="m-tap px-2 py-2.5 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1" data-action="set-theme" data-theme="coral"
+            style="${theme === 'coral' ? 'border-color:var(--primary); background:color-mix(in srgb, var(--primary) 12%, var(--card)); color:var(--primary);' : 'border-color:var(--border); background:var(--card); color:var(--foreground);'}">
+            <span>🪸</span><span>珊瑚</span>
+          </button>
+          <button type="button" class="m-tap px-2 py-2.5 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1" data-action="set-theme" data-theme="paper"
+            style="${theme === 'paper' ? 'border-color:var(--primary); background:color-mix(in srgb, var(--primary) 12%, var(--card)); color:var(--primary);' : 'border-color:var(--border); background:var(--card); color:var(--foreground);'}">
+            <span>📖</span><span>暖纸</span>
+          </button>
+          <button type="button" class="m-tap px-2 py-2.5 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1" data-action="set-theme" data-theme="aurora"
+            style="${theme === 'aurora' ? 'border-color:var(--primary); background:color-mix(in srgb, var(--primary) 12%, var(--card)); color:var(--primary);' : 'border-color:var(--border); background:var(--card); color:var(--foreground);'}">
+            <span>🌌</span><span>极光</span>
+          </button>
+        </div>
+        <!-- Sound & Onboarding Quick Bar -->
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-action="toggle-sound"
+            class="m-tap px-3 py-2.5 rounded-2xl border text-xs font-semibold flex items-center justify-center gap-1.5"
+            style="${soundOn ? 'border-color:var(--chart-2); background:color-mix(in srgb, var(--chart-2) 10%, var(--card)); color:var(--chart-2);' : 'border-color:var(--border); background:var(--content); color:var(--muted-foreground);'}">
+            ${soundOn ? ICONS.volume : ICONS.volumeX}
+            <span>${soundOn ? '微音效：已开启' : '微音效：已静音'}</span>
+          </button>
+          <button type="button" data-action="replay-onboarding"
+            class="m-tap px-3 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--content)] text-xs font-semibold flex items-center justify-center gap-1.5 text-[var(--foreground)]">
+            ${ICONS.sparkles}
+            <span>重温新手引导</span>
+          </button>
         </div>
         <div class="ios-seg grid-cols-3">
           <button type="button" class="ios-seg-btn" data-action="set-set-tab" data-tab="image" data-active="${st === 'image'}">生图时机</button>
@@ -313,10 +356,28 @@ function renderBottomSheet() {
   return renderBottomSheetFrame(content);
 }
 
+const THEME_CYCLE = ['sunlight', 'coral', 'paper', 'aurora'];
+const THEME_NAMES = {
+  sunlight: '🌻 日光植物园',
+  coral: '🪸 活力珊瑚',
+  paper: '📖 护眼暖纸',
+  aurora: '🌌 极光深色'
+};
+
 function renderApp() {
-  applyTheme(state.settings.theme || 'light');
-  if (ui.quizOpen) return renderQuizScreen(ctx);
-  if (ui.studyOpen) return renderStudyScreen(ctx);
+  const activeTheme = state.settings.theme || 'sunlight';
+  applyTheme(activeTheme);
+
+  if (!state.onboardingDone) {
+    const onboardingHtml = renderOnboarding(ctx);
+    if (onboardingHtml) return `${onboardingHtml}${renderErrorBanner(ctx)}`;
+  }
+  if (ui.speakingOpen) {
+    const speakingHtml = renderSpeakingScreen(ctx);
+    if (speakingHtml) return `${speakingHtml}${renderErrorBanner(ctx)}`;
+  }
+  if (ui.quizOpen || ui.morphemeOpen) return `${renderQuizScreen(ctx)}${renderErrorBanner(ctx)}`;
+  if (ui.studyOpen) return `${renderStudyScreen(ctx)}${renderErrorBanner(ctx)}`;
 
   const dueCount = getDueItems().length;
   const titles = { today: '今日', read: '精读', tree: '词根与语块', curve: '记忆曲线' };
@@ -331,33 +392,38 @@ function renderApp() {
     : ui.tab === 'tree' ? renderTreeTab(ctx)
     : renderCurveTab(ctx);
 
+  const themeIcon = activeTheme === 'aurora' ? ICONS.moon
+    : activeTheme === 'paper' ? ICONS.bookOpen
+    : activeTheme === 'coral' ? ICONS.palette
+    : ICONS.sun;
+
   return `
     <div class="mobile-shell">
-      <header class="sticky top-0 z-30 bg-[var(--background)]/92 backdrop-blur-md px-4 h-14 flex items-center justify-between">
+      <header class="app-header sticky top-0 z-30 px-4 h-14 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <h1 class="text-xl font-bold tracking-tight m-0">${titles[ui.tab]}</h1>
-          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--card)] border border-[var(--border)] inline-flex items-center gap-1"
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--card)] border border-[var(--border)] inline-flex items-center gap-1"
             style="color:${aiStatus.online ? 'var(--chart-2)' : 'var(--muted-foreground)'}">
             <span class="w-1.5 h-1.5 rounded-full inline-block" style="background:${aiStatus.online ? 'var(--chart-2)' : 'var(--muted-foreground)'}"></span>
             ${aiStatus.online ? 'AI 在线' : '离线'}
           </span>
         </div>
         <div class="flex items-center gap-2">
-          <button type="button" data-action="cycle-theme" class="m-tap w-9 h-9 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="切换主题">
-            ${state.settings.theme === 'dark' ? ICONS.moon : state.settings.theme === 'paper' ? ICONS.bookOpen : ICONS.sun}
+          <button type="button" data-action="cycle-theme" class="m-tap w-11 h-11 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="切换主题">
+            ${themeIcon}
           </button>
-          <button type="button" data-action="open-import" class="m-tap w-9 h-9 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shadow-sm" aria-label="导入">${ICONS.plus}</button>
-          <button type="button" data-action="open-settings" class="m-tap w-9 h-9 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="设置">${ICONS.settings}</button>
+          <button type="button" data-action="open-import" class="m-tap w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shadow-sm" aria-label="导入">${ICONS.plus}</button>
+          <button type="button" data-action="open-settings" class="m-tap w-11 h-11 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="设置">${ICONS.settings}</button>
         </div>
       </header>
 
-      <main class="flex-1 pb-20">${viewHtml}</main>
+      <main class="flex-1 pb-24">${viewHtml}</main>
 
-      <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-[var(--sidebar)]/95 backdrop-blur-md border-t border-[var(--border)] px-2 pt-1.5 pb-2 grid grid-cols-4">
+      <nav class="app-tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 border-t border-[var(--border)] px-2 pt-1.5 pb-2 grid grid-cols-4" aria-label="主导航">
         ${tabs.map(t => {
           const act = ui.tab === t.id;
           return `
-            <button type="button" data-tab="${t.id}" class="m-tap relative flex flex-col items-center justify-center py-1 gap-0.5 text-xs ${act ? 'font-bold' : 'text-[var(--muted-foreground)]'}" style="${act ? 'color:var(--primary);' : ''}">
+            <button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}" class="m-tap relative flex flex-col items-center justify-center min-h-[44px] py-1 gap-0.5 text-xs ${act ? 'font-bold' : 'text-[var(--muted-foreground)]'}" style="${act ? 'color:var(--primary);' : ''}">
               <span class="relative">${t.icon}${t.badge > 0 ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs leading-4 text-center font-bold">${t.badge}</span>` : ''}</span>
               <span>${t.label}</span>
             </button>
@@ -368,12 +434,13 @@ function renderApp() {
 
     ${renderBottomSheet()}
     ${renderBusyOverlay(aiStatus.busyMsg, `${aiStatus.llmModel} 正在深度思考…`)}
+    ${renderErrorBanner(ctx)}
   `;
 }
 
 function render() {
   const root = document.getElementById('app-root');
-  if (root) root.innerHTML = renderApp();
+  if (root) safeRender(renderApp, root, ctx);
   bindInputs();
 }
 
@@ -383,8 +450,9 @@ function bindInputs() {
   document.getElementById('m-imp-text')?.addEventListener('input', e => { ui.importText = e.target.value; });
   document.getElementById('m-imp-url')?.addEventListener('input', e => { ui.importUrl = e.target.value; });
 
-  if (ui.studyOpen) bindStudyEvents(ctx);
-  else if (!ui.quizOpen) {
+  if (ui.speakingOpen) bindSpeakingEvents(ctx);
+  else if (ui.studyOpen) bindStudyEvents(ctx);
+  else if (!ui.quizOpen && !ui.morphemeOpen) {
     if (ui.tab === 'read') bindReaderEvents(ctx);
     if (ui.tab === 'tree') bindTreeEvents(ctx);
     if (ui.tab === 'curve') { bindCurveEvents(ctx); bindOutputEvents(ctx); }
@@ -395,6 +463,8 @@ document.addEventListener('click', async (e) => {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     stopShadowing();
+    stopStoryRadio();
+    ctx.playSound('tap');
     ui.tab = tabBtn.dataset.tab;
     ui.sheet = null;
     render();
@@ -404,10 +474,13 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const act = el.dataset.action;
-  if (act === 'close-sheet-bg' && e.target !== el) return;
+  if ((act === 'close-sheet-bg' || act === 'close-lightbox-bg') && e.target !== el) return;
 
   // Delegate to active feature modules first
-  if (ui.quizOpen && handleQuizAction(act, el, ctx)) return;
+  if (handleA11yAction(act, el, ctx)) return;
+  if (!state.onboardingDone && handleOnboardingAction(act, el, ctx)) return;
+  if (handleSpeakingAction(act, el, ctx)) return;
+  if (handleQuizAction(act, el, ctx)) return;
   if (ui.studyOpen && handleStudyAction(act, el, ctx)) return;
   if (handleReaderAction(act, el, ctx)) return;
   if (handleTreeAction(act, el, ctx)) return;
@@ -416,16 +489,41 @@ document.addEventListener('click', async (e) => {
 
   switch (act) {
     case 'speak': speakText(el.dataset.text || ''); break;
-    case 'start-study': ctx.startStudy(el.dataset.mode || 'mixed', el.dataset.filter || 'due'); break;
-    case 'start-ai-quiz': ctx.launchAiQuiz(el.dataset.focus || 'mixed'); break;
-    case 'cycle-theme': {
-      const order = ['light', 'paper', 'dark'];
-      const next = order[(order.indexOf(state.settings.theme || 'light') + 1) % order.length];
-      state.settings.theme = next; saveState();
-      showToast(next === 'paper' ? '护眼暖纸模式' : next === 'dark' ? '深色护眼模式' : '清新浅色模式');
+    case 'start-study': ctx.playSound('tap'); ctx.startStudy(el.dataset.mode || 'mixed', el.dataset.filter || 'due'); break;
+    case 'start-ai-quiz': ctx.playSound('tap'); ctx.launchAiQuiz(el.dataset.focus || 'mixed'); break;
+    case 'open-speaking': ctx.playSound('tap'); ctx.openSpeakingCoach(el.dataset.mode || 'roleplay'); break;
+    case 'open-story-radio': ctx.playSound('tap'); ctx.openSpeakingCoach('radio'); break;
+    case 'toggle-sound': {
+      state.settings.soundEnabled = state.settings.soundEnabled === false;
+      saveState();
+      if (state.settings.soundEnabled) ctx.playSound('correct');
+      showToast(state.settings.soundEnabled ? '微音效已开启' : '微音效已静音');
       render(); break;
     }
-    case 'set-theme': state.settings.theme = el.dataset.theme; saveState(); render(); break;
+    case 'replay-onboarding': {
+      state.onboardingDone = false;
+      ui.onboardingStep = 0;
+      ui.sheet = null;
+      saveState();
+      render(); break;
+    }
+    case 'cycle-theme': {
+      const cur = state.settings.theme || 'sunlight';
+      const next = THEME_CYCLE[(THEME_CYCLE.indexOf(cur) + 1) % THEME_CYCLE.length];
+      state.settings.theme = next; saveState();
+      ctx.playSound('tap');
+      showToast(`已切换：${THEME_NAMES[next] || next}`);
+      render(); break;
+    }
+    case 'set-theme': {
+      const next = THEME_CYCLE.includes(el.dataset.theme) ? el.dataset.theme : 'sunlight';
+      state.settings.theme = next; saveState();
+      ctx.playSound('tap');
+      showToast(`已切换：${THEME_NAMES[next] || next}`);
+      render(); break;
+    }
+    case 'close-lightbox':
+    case 'close-lightbox-bg': ui.lightbox = null; render(); break;
     case 'open-passage': stopShadowing(); ui.activePassageId = el.dataset.id; ui.tab = 'read'; ui.sheet = null; render(); break;
     case 'reanalyze-ai': {
       const p = state.passages.find(x => x.id === el.dataset.id);
@@ -442,7 +540,7 @@ document.addEventListener('click', async (e) => {
       a.patterns.forEach(pt => { if (!state.deckPatterns.some(x => x.id === pt.id)) state.deckPatterns.push({ ...pt, reps: 0, stability: 1.0, difficulty: 5.0, ease: 2.5, lastReviewed: t, nextReview: t }); });
       saveState();
       if (nw === 0 && nc === 0) ctx.startStudy('mixed', 'due');
-      else { showToast(`已入库 ${nw} 难词 + ${nc} Chunk`); render(); }
+      else { ctx.playSound('correct'); showToast(`已入库 ${nw} 难词 + ${nc} Chunk`); render(); }
       break;
     }
     case 'open-word': ui.sheet = { type: 'word', wordObj: findWord(el.dataset.word) }; render(); break;
@@ -554,7 +652,19 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-// Boot: render immediately, then hydrate AI status + server cached images
+// Boot: initialize A11y & error boundary, handle PWA shortcut params, render immediately, then hydrate AI status
+initA11yAndErrorBoundary(ctx);
+try {
+  const params = new URLSearchParams(location.search);
+  const tabParam = params.get('tab');
+  const actionParam = params.get('action');
+  if (['today', 'read', 'tree', 'curve'].includes(tabParam)) ui.tab = tabParam;
+  if (actionParam === 'study') { state.onboardingDone = true; ctx.startStudy('mixed', 'due'); }
+  else if (actionParam === 'speaking') { state.onboardingDone = true; ctx.openSpeakingCoach('roleplay'); }
+  else if (actionParam === 'radio') { state.onboardingDone = true; ctx.openSpeakingCoach('radio'); }
+  else if (actionParam === 'quiz') { state.onboardingDone = true; ctx.launchAiQuiz('mixed'); }
+} catch {}
+
 render();
 checkBackendHealth(state.settings.apiBase).then(async (h) => {
   if (h && h.ok) {

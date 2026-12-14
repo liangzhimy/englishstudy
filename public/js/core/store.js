@@ -51,9 +51,17 @@ export function buildInitialState() {
     history,
     xp: 480,
     dailyGoal: 12,
+    onboardingDone: false,
+    streakFreezes: 2,
+    streakFreezeUsedDates: [],
+    unlockedBadges: [],
+    speakingSessions: 0,
+    passageTranslations: {},
+    storyRadioCache: {},
     outputDrafts: [],
     settings: {
-      theme: 'light', // 'light' | 'dark' | 'paper'
+      theme: 'sunlight', // 'sunlight' | 'coral' | 'paper' | 'aurora'
+      soundEnabled: true,
       fontSize: 'md', // 'sm' | 'md' | 'lg'
       difficultyThreshold: 'B2',
       voiceAccent: 'en-US',
@@ -65,11 +73,37 @@ export function buildInitialState() {
   };
 }
 
+function hydrateState(loaded) {
+  const base = buildInitialState();
+  const merged = {
+    ...base,
+    ...loaded,
+    settings: {
+      ...base.settings,
+      ...(loaded.settings || {})
+    }
+  };
+  // Migrate legacy v2 themes cleanly to v3 equivalents
+  if (merged.settings.theme === 'light') merged.settings.theme = 'sunlight';
+  if (merged.settings.theme === 'dark') merged.settings.theme = 'aurora';
+  if (!['sunlight', 'coral', 'paper', 'aurora'].includes(merged.settings.theme)) {
+    merged.settings.theme = 'sunlight';
+  }
+  if (typeof merged.settings.soundEnabled !== 'boolean') merged.settings.soundEnabled = true;
+  if (typeof merged.onboardingDone !== 'boolean') merged.onboardingDone = false;
+  if (!Number.isFinite(Number(merged.streakFreezes))) merged.streakFreezes = 2;
+  if (!Array.isArray(merged.streakFreezeUsedDates)) merged.streakFreezeUsedDates = [];
+  if (!Array.isArray(merged.unlockedBadges)) merged.unlockedBadges = [];
+  if (!merged.passageTranslations || typeof merged.passageTranslations !== 'object') merged.passageTranslations = {};
+  if (!merged.storyRadioCache || typeof merged.storyRadioCache !== 'object') merged.storyRadioCache = {};
+  return merged;
+}
+
 function loadInitial() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
     const p = raw ? JSON.parse(raw) : null;
-    return (p && p.deckWords && p.rootsDb) ? p : buildInitialState();
+    return (p && p.deckWords && p.rootsDb) ? hydrateState(p) : buildInitialState();
   } catch {
     return buildInitialState();
   }
@@ -78,7 +112,11 @@ function loadInitial() {
 export const state = loadInitial();
 
 export function saveState() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+  } catch {}
 }
 
 export function resetState() {
@@ -90,19 +128,29 @@ export function resetState() {
 
 export const ui = {
   tab: 'today',
+  onboardingStep: 0,
+  mascotMood: 'welcome',
+  mascotMessage: '',
   activePassageId: state.passages[0]?.id || 'p_cognition',
   readerHideLow: true,
+  readerBilingual: false,
+  readerTranslating: false,
   shadowingActive: false,
   shadowingIdx: -1,
   shadowingLoop: false,
+  micActiveIdx: -1,
+  micTranscript: '',
+  micScores: {},
   treeSub: 'roots',
   selectedRootId: 'spect',
   rootQuery: '',
   chunkQuery: '',
   chunkReg: '全部',
   chunkCloze: false,
+  flippedChunks: {},
   curveSub: 'chart',
   ledgerFilter: 'all',
+  lightbox: null,
   outputTargets: [],
   outputChunkTargets: [],
   outputText: '',
@@ -125,6 +173,8 @@ export const ui = {
   fcCheck: null,
   fcDone: 0,
   fcGood: 0,
+  fcCombo: 0,
+  fcMaxCombo: 0,
   quizOpen: false,
   quizFocus: 'mixed',
   quizTitle: '',
@@ -132,7 +182,29 @@ export const ui = {
   quizIdx: 0,
   quizSelected: null,
   quizScore: 0,
-  quizLoading: false
+  quizLoading: false,
+  morphemeOpen: false,
+  morphemeIdx: 0,
+  morphemeBank: [],
+  morphemePool: [],
+  morphemePicked: [],
+  morphemeResult: null,
+  morphemeScore: 0,
+  speakingOpen: false,
+  speakingMode: 'roleplay', // 'roleplay' | 'radio'
+  speakingScenario: 'coffee_chat',
+  speakingTargetWords: [],
+  speakingTargetChunks: [],
+  speakingMessages: [],
+  speakingInput: '',
+  speakingLoading: false,
+  speakingListening: false,
+  storyRadio: null,
+  storyRadioLoading: false,
+  storyRadioPlaying: false,
+  storyRadioSentenceIdx: -1,
+  storyRadioRate: 1.0,
+  lastError: null
 };
 
 let toastTimer = null;

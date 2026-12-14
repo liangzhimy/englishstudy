@@ -70,3 +70,15 @@ export async function loadStateFromServer(apiBase = '') {
     return null;
   }
 }
+
+export async function translatePassage(payload, apiBase = '') {
+  return apiPost('/api/ai/translate-passage', payload, apiBase);
+}
+
+export async function roleplayChat(payload, apiBase = '') {
+  return apiPost('/api/ai/roleplay-chat', payload, apiBase);
+}
+
+export async function generateStoryRadio(payload, apiBase = '') {
+  return apiPost('/api/ai/story-radio', payload, apiBase);
+}
