@@ -10,9 +10,13 @@ export const DATA_DIR = path.join(ROOT_DIR, 'data');
 export const IMAGES_DIR = path.join(DATA_DIR, 'images');
 export const CACHE_FILE = path.join(DATA_DIR, 'image_cache.json');
 export const USER_STATE_FILE = path.join(DATA_DIR, 'user_state.json');
+export const AI_CACHE_FILE = path.join(DATA_DIR, 'ai_cache.json');
+
+const AI_CACHE_MAX_ENTRIES = 200;
 
 let envLoaded = false;
 let imageCacheMemory = null;
+let aiCacheMemory = null;
 
 function ensureDataDirs() {
   fs.mkdirSync(IMAGES_DIR, { recursive: true });
@@ -172,3 +176,99 @@ export function saveUserState(stateObj) {
   writeJsonAtomic(USER_STATE_FILE, record);
   return record;
 }
+
+function loadAiCache(forceReload = false) {
+  if (aiCacheMemory !== null && !forceReload) {
+    return aiCacheMemory;
+  }
+  try {
+    if (fs.existsSync(AI_CACHE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(AI_CACHE_FILE, 'utf8'));
+      aiCacheMemory = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } else {
+      aiCacheMemory = {};
+    }
+  } catch {
+    aiCacheMemory = {};
+  }
+  return aiCacheMemory;
+}
+
+function buildAiCacheCompositeKey(namespace, keyHash) {
+  const ns = String(namespace || 'default').trim();
+  const hash = String(keyHash || '').trim();
+  return `${ns}:${hash}`;
+}
+
+export function getAiCacheEntry(namespace, keyHash, options = false) {
+  const forceReload = typeof options === 'boolean' ? options : Boolean(options && options.forceReload);
+  const cache = loadAiCache(forceReload);
+  const compositeKey = buildAiCacheCompositeKey(namespace, keyHash);
+  const entry = cache[compositeKey];
+  if (!entry || typeof entry !== 'object') return null;
+
+  entry.lastAccessedAt = Date.now();
+  entry.hits = (entry.hits || 0) + 1;
+  return entry;
+}
+
+export function setAiCacheEntry(namespace, keyHash, data, meta = {}) {
+  const cache = loadAiCache();
+  const ns = String(namespace || 'default').trim();
+  const hash = String(keyHash || '').trim();
+  const compositeKey = buildAiCacheCompositeKey(ns, hash);
+  const now = Date.now();
+
+  const existing = cache[compositeKey];
+  const entry = {
+    namespace: ns,
+    keyHash: hash,
+    data,
+    meta: meta && typeof meta === 'object' ? { ...meta } : {},
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+    lastAccessedAt: now,
+    hits: existing?.hits || 0
+  };
+  cache[compositeKey] = entry;
+
+  // Enforce LRU-ish cap so disk stays compact
+  const keys = Object.keys(cache);
+  if (keys.length > AI_CACHE_MAX_ENTRIES) {
+    keys.sort((a, b) => {
+      const ta = cache[a]?.lastAccessedAt || cache[a]?.createdAt || 0;
+      const tb = cache[b]?.lastAccessedAt || cache[b]?.createdAt || 0;
+      return ta - tb;
+    });
+    const toEvict = keys.length - AI_CACHE_MAX_ENTRIES;
+    for (let i = 0; i < toEvict; i++) {
+      delete cache[keys[i]];
+    }
+  }
+
+  writeJsonAtomic(AI_CACHE_FILE, cache);
+  return entry;
+}
+
+export function getAiCacheStats(forceReload = false) {
+  const cache = loadAiCache(Boolean(forceReload));
+  const byNamespace = {};
+  let totalHits = 0;
+  const entries = Object.values(cache);
+
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const ns = entry.namespace || 'default';
+    byNamespace[ns] = (byNamespace[ns] || 0) + 1;
+    totalHits += Number(entry.hits || 0);
+  }
+
+  return {
+    total: entries.length,
+    count: entries.length,
+    maxEntries: AI_CACHE_MAX_ENTRIES,
+    totalHits,
+    byNamespace
+  };
+}
+
