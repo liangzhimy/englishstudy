@@ -82,3 +82,20 @@ export async function roleplayChat(payload, apiBase = '') {
 export async function generateStoryRadio(payload, apiBase = '') {
   return apiPost('/api/ai/story-radio', payload, apiBase);
 }
+
+export async function fetchPreparedFeed(apiBase = '') {
+  try {
+    return await apiGet('/api/feed/prepared', apiBase);
+  } catch {
+    return null;
+  }
+}
+
+export async function requestFeedPrep(payload, apiBase = '') {
+  return apiPost('/api/feed/prepare', payload, apiBase);
+}
+
+export async function saveDailyPrepPlan(payload, apiBase = '') {
+  return apiPost('/api/feed/daily-plan', payload, apiBase);
+}
+

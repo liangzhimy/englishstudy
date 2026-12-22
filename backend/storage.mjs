@@ -11,12 +11,14 @@ export const IMAGES_DIR = path.join(DATA_DIR, 'images');
 export const CACHE_FILE = path.join(DATA_DIR, 'image_cache.json');
 export const USER_STATE_FILE = path.join(DATA_DIR, 'user_state.json');
 export const AI_CACHE_FILE = path.join(DATA_DIR, 'ai_cache.json');
+export const PREPARED_FEED_FILE = path.join(DATA_DIR, 'prepared_feed.json');
 
 const AI_CACHE_MAX_ENTRIES = 200;
 
 let envLoaded = false;
 let imageCacheMemory = null;
 let aiCacheMemory = null;
+let preparedFeedMemory = null;
 
 function ensureDataDirs() {
   fs.mkdirSync(IMAGES_DIR, { recursive: true });
@@ -271,4 +273,54 @@ export function getAiCacheStats(forceReload = false) {
     byNamespace
   };
 }
+
+export function getPreparedFeedStore(forceReload = false) {
+  if (preparedFeedMemory !== null && !forceReload) {
+    return preparedFeedMemory;
+  }
+  const fallback = {
+    plan: {
+      topic: '职场与日常地道表达',
+      level: 'B1',
+      autoPrep: true,
+      updatedAt: 0
+    },
+    packs: [],
+    jobs: []
+  };
+  try {
+    if (fs.existsSync(PREPARED_FEED_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(PREPARED_FEED_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        preparedFeedMemory = {
+          plan: { ...fallback.plan, ...(parsed.plan || {}) },
+          packs: Array.isArray(parsed.packs) ? parsed.packs : [],
+          jobs: Array.isArray(parsed.jobs) ? parsed.jobs : []
+        };
+        return preparedFeedMemory;
+      }
+    }
+  } catch {
+    // Fall back cleanly if corrupted
+  }
+  preparedFeedMemory = fallback;
+  return preparedFeedMemory;
+}
+
+export function savePreparedFeedStore(nextStore) {
+  if (nextStore && typeof nextStore === 'object' && !Array.isArray(nextStore)) {
+    preparedFeedMemory = nextStore;
+  }
+  const toSave = preparedFeedMemory || getPreparedFeedStore();
+  // Keep disk bounded: max 12 prepared packs and max 12 recent jobs
+  if (Array.isArray(toSave.packs) && toSave.packs.length > 12) {
+    toSave.packs = toSave.packs.slice(0, 12);
+  }
+  if (Array.isArray(toSave.jobs) && toSave.jobs.length > 12) {
+    toSave.jobs = toSave.jobs.slice(0, 12);
+  }
+  writeJsonAtomic(PREPARED_FEED_FILE, toSave);
+  return toSave;
+}
+
 

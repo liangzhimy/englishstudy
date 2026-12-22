@@ -26,6 +26,12 @@ import {
   generateMnemonicImage,
   listImages
 } from './backend/image-pipeline.mjs';
+import {
+  ensureStarterPack,
+  enqueueFeedPrepJob,
+  getPreparedFeedSnapshot,
+  updateDailyPrepPlan
+} from './backend/feed-prep-worker.mjs';
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const GZIP_MIN_BYTES = 512;
@@ -196,6 +202,7 @@ const AI_ROUTES = {
 };
 
 export function createServer(options = {}) {
+  try { ensureStarterPack(); } catch {}
   const rateLimitMax = Number.isFinite(Number(options?.rateLimitMax)) && Number(options.rateLimitMax) > 0
     ? Math.floor(Number(options.rateLimitMax))
     : DEFAULT_RATE_LIMIT_MAX;
@@ -230,6 +237,7 @@ export function createServer(options = {}) {
       const images = listImages();
       const saved = getUserState();
       const aiStats = getAiCacheStats();
+      const prepared = getPreparedFeedSnapshot();
       return sendJson(req, res, 200, {
         ok: true,
         v3Ready: true,
@@ -239,8 +247,49 @@ export function createServer(options = {}) {
         imageModel: cfg.imageModel,
         cachedImages: images.length,
         aiCacheCount: aiStats.total,
+        preparedPacksCount: prepared.packs.length,
         hasSyncedState: Boolean(saved && saved.state)
       });
+    }
+
+    // Background Prepared Feed API: fetch starter + prepared packs + active background jobs
+    if (req.method === 'GET' && pathname === '/api/feed/prepared') {
+      return sendJson(req, res, 200, getPreparedFeedSnapshot());
+    }
+
+    // Background Prepared Feed API: enqueue async LLM curation + visual art generation
+    if (req.method === 'POST' && pathname === '/api/feed/prepare') {
+      try {
+        const body = await readJsonBody(req);
+        const job = enqueueFeedPrepJob({
+          sourceText: body?.sourceText || body?.text || '',
+          topic: body?.topic || '',
+          level: body?.level || 'B1',
+          knownWords: Array.isArray(body?.knownWords) ? body.knownWords : [],
+          painWords: Array.isArray(body?.painWords) ? body.painWords : []
+        });
+        return sendJson(req, res, 200, { ok: true, job });
+      } catch (err) {
+        return sendJson(req, res, err?.statusCode || 500, { error: err?.message || 'Failed to enqueue feed prep job' });
+      }
+    }
+
+    // Background Prepared Feed API: update daily auto-prep plan & optionally trigger immediately
+    if (req.method === 'POST' && pathname === '/api/feed/daily-plan') {
+      try {
+        const body = await readJsonBody(req);
+        const result = updateDailyPrepPlan({
+          topic: body?.topic,
+          level: body?.level,
+          autoPrep: body?.autoPrep,
+          triggerNow: Boolean(body?.triggerNow),
+          knownWords: Array.isArray(body?.knownWords) ? body.knownWords : [],
+          painWords: Array.isArray(body?.painWords) ? body.painWords : []
+        });
+        return sendJson(req, res, 200, result);
+      } catch (err) {
+        return sendJson(req, res, err?.statusCode || 500, { error: err?.message || 'Failed to update daily plan' });
+      }
     }
 
     // List permanently cached mnemonic images

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'lexiroot-v5-static';
-const API_CACHE_NAME = 'lexiroot-v5-api';
+const CACHE_NAME = 'lexiroot-v6-static';
+const API_CACHE_NAME = 'lexiroot-v6-api';
 const ACTIVE_CACHES = new Set([CACHE_NAME, API_CACHE_NAME]);
 
 const CORE_ASSETS = [
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   '/js/features/curve-view.js',
   '/js/features/etymology-tree.js',
   '/js/features/mascot-delight.js',
+  '/js/features/prepared-cards.js',
   '/js/features/quiz-output.js',
   '/js/features/reader-view.js',
   '/js/features/speaking-coach.js',

@@ -46,6 +46,7 @@ export function buildInitialState() {
       { id: 'pat_far_from', name: 'Far from + V-ing, Subject + Verb', tag: '先破后立', template: 'Far from [common myth], [Subject] actively [true insight].', why: '先干脆否定常见误解再亮核心观点。', prompt: '用 Far from ... 写一句关于记忆方法的句子：', sourceSentence: 'Far from being a passive warehouse, human memory actively reconstructs knowledge each time we struggle to retrieve it.', reps: 0, stability: 1.0, difficulty: 5.0, ease: 2.5, lastReviewed: t - DAY_MS, nextReview: t - HOUR_MS }
     ],
     knownWords: ['algorithms', 'scientists', 'machines', 'warehouse', 'convenience'],
+    mutedCardIds: [],
     passages: SAMPLE_PASSAGES.map((p, i) => ({ ...p, importedAt: t - (i + 1) * DAY_MS, aiResult: null })),
     images: {},
     history,
@@ -63,7 +64,7 @@ export function buildInitialState() {
       theme: 'sunlight', // 'sunlight' | 'coral' | 'paper' | 'aurora'
       soundEnabled: true,
       fontSize: 'md', // 'sm' | 'md' | 'lg'
-      difficultyThreshold: 'B2',
+      difficultyThreshold: 'B1',
       voiceAccent: 'en-US',
       voiceRate: 1.0,
       autoPlayAudio: false,
@@ -94,6 +95,7 @@ function hydrateState(loaded) {
   if (!Number.isFinite(Number(merged.streakFreezes))) merged.streakFreezes = 2;
   if (!Array.isArray(merged.streakFreezeUsedDates)) merged.streakFreezeUsedDates = [];
   if (!Array.isArray(merged.unlockedBadges)) merged.unlockedBadges = [];
+  if (!Array.isArray(merged.mutedCardIds)) merged.mutedCardIds = [];
   if (!merged.passageTranslations || typeof merged.passageTranslations !== 'object') merged.passageTranslations = {};
   if (!merged.storyRadioCache || typeof merged.storyRadioCache !== 'object') merged.storyRadioCache = {};
   return merged;
@@ -132,7 +134,7 @@ export const ui = {
   mascotMood: 'welcome',
   mascotMessage: '',
   // Vertical Swipe Feed ("刷" main screen) state
-  feedFilter: 'all', // 'all' | 'passage' | 'challenge' | 'audio'
+  feedFilter: 'all', // 'all' | 'mine' | 'passage' | 'challenge' | 'audio'
   feedPassageId: null,
   feedDeck: [],
   feedActiveIdx: 0,
@@ -140,6 +142,14 @@ export const ui = {
   feedCombo: 0,
   feedRecentMissed: [],
   feedScrollPending: null,
+  // Background LLM + Visual Prep Factory state
+  preparedPacks: [],
+  prepJobs: [],
+  prepPresets: [],
+  prepPlan: { topic: 'workplace', level: 'B1', autoPrep: true },
+  prepLevel: 'B1',
+  pendingReadyPackId: null,
+  seenPackIds: [],
   // Reader ("读") state
   activePassageId: state.passages[0]?.id || 'p_cognition',
   readerHideLow: true,
@@ -347,6 +357,19 @@ export function parseLocalMorphemes(word) {
   return { parts, formula };
 }
 
+const OFFLINE_QUICK_DEFS = {
+  ephemeral: { ipa: '/ɪˈfemərəl/', pos: 'adj.', zh: '短暂的；转瞬即逝的', en: 'Lasting for only a very short time.', usage: 'ephemeral trends · 昙花一现的潮流' },
+  burnout: { ipa: '/ˈbɜːrnaʊt/', pos: 'n.', zh: '精力耗尽；职业倦怠', en: 'Physical or mental exhaustion caused by prolonged stress.', usage: 'prevent burnout · 避免过度透支' },
+  deprivation: { ipa: '/ˌdeprɪˈveɪʃn/', pos: 'n.', zh: '匮乏；剥夺（尤指睡眠不足）', en: 'The lack of something essential, such as sleep or rest.', usage: 'sleep deprivation · 睡眠不足' },
+  consolidate: { ipa: '/kənˈsɒlɪdeɪt/', pos: 'v.', zh: '巩固；整合强化', en: 'To make something stronger, firmer, or more unified.', usage: 'consolidate new memories · 巩固新记忆' },
+  consolidates: { ipa: '/kənˈsɒlɪdeɪts/', pos: 'v.', zh: '巩固；整合强化（consolidate 第三人称单数）', en: 'Strengthens and integrates into long-term structure.', usage: 'consolidates daytime impressions · 巩固白天的印象' },
+  deliberate: { ipa: '/dɪˈlɪbərət/', pos: 'adj.', zh: '刻意的；深思熟虑的', en: 'Done consciously and intentionally rather than by chance.', usage: 'deliberate practice · 刻意练习' },
+  procrastinate: { ipa: '/prəˈkræstɪneɪt/', pos: 'v.', zh: '拖延；一拖再拖', en: 'To delay or postpone doing something important.', usage: 'stop procrastinating · 停止拖延' },
+  sustainable: { ipa: '/səˈsteɪnəbl/', pos: 'adj.', zh: '可持续的；能长期坚持的', en: 'Able to be maintained steadily over the long term.', usage: 'a sustainable pace · 可持续的节奏' },
+  overwhelmed: { ipa: '/ˌoʊvərˈwelmd/', pos: 'adj.', zh: '不堪重负的；被淹没的', en: 'Feeling buried under too many tasks or emotions.', usage: 'feel overwhelmed by work · 被工作压得喘不过气' },
+  volatility: { ipa: '/ˌvɒləˈtɪləti/', pos: 'n.', zh: '易变性；剧烈波动', en: 'Tendency to change rapidly and unpredictably.', usage: 'emotional volatility · 情绪大起大落' }
+};
+
 export function buildSynthesizedWord(rawWord, sourceSentence = '') {
   const clean = normalizeWord(rawWord);
   if (!clean) return null;
@@ -357,18 +380,19 @@ export function buildSynthesizedWord(rawWord, sourceSentence = '') {
       : { ...existing };
   }
   const { parts, formula } = parseLocalMorphemes(clean);
-  const guessedLevel = clean.length >= 10 ? 'C1' : clean.length >= 8 ? 'B2' : 'B2';
+  const quick = OFFLINE_QUICK_DEFS[clean] || OFFLINE_QUICK_DEFS[clean.replace(/s$/, '')];
+  const guessedLevel = clean.length >= 10 ? 'B2' : 'B1';
   return {
     word: clean,
-    ipa: '',
-    pos: '',
+    ipa: quick?.ipa || '',
+    pos: quick?.pos || '',
     level: guessedLevel,
     rootId: parts.find(p => p.root)?.t || clean.slice(0, 4),
     parts,
     formula,
-    zh: '来自你的投喂语料（连接 AI 可补全深度精析）',
-    en: sourceSentence ? 'Captured directly from your pasted reading context.' : 'Added directly from your custom study feed.',
-    usage: '',
+    zh: quick?.zh || `语境高频词「${clean}」· 按词素结构记词`,
+    en: quick?.en || (sourceSentence ? 'Focus on how this word works inside your sentence.' : 'Tap to hear pronunciation and practice in a short phrase.'),
+    usage: quick?.usage || '',
     sourceSentence,
     examples: sourceSentence ? [{ en: sourceSentence, zh: '' }] : [],
     synonyms: [],

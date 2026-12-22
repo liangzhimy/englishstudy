@@ -554,6 +554,69 @@ async function main() {
       assert.equal(statuses[3], 429, `Request 4 should be rate-limited with 429 (got ${statuses[3]})`);
     });
 
+    // 9. Background Feed Prep Factory (/api/feed/prepared, /api/feed/prepare, /api/feed/daily-plan)
+    await runTest('Background Feed Prep Factory seeds B1-B2 starter pack, prepares async custom packs & serves SVG art', async () => {
+      const initRes = await fetch(`${baseUrl}/api/feed/prepared`);
+      assert.equal(initRes.status, 200);
+      const initData = await initRes.json();
+      assert.equal(initData.ok, true);
+      assert.ok(Array.isArray(initData.packs) && initData.packs.length >= 1, 'Expected starter prepared pack');
+      const starter = initData.packs.find(p => p.isStarter) || initData.packs[0];
+      assert.ok(starter.cards.length >= 8, 'Expected rich starter pack cards');
+      const cardTypes = new Set(starter.cards.map(c => c.type));
+      assert.ok(cardTypes.has('upgrade') && cardTypes.has('collocation') && cardTypes.has('deconstruct') && cardTypes.has('trap'));
+
+      // Verify every starter card illustration serves HTTP 200
+      const visualCards = starter.cards.filter(c => c.imageUrl);
+      assert.ok(visualCards.length >= 4, 'Expected illustrated cards in starter pack');
+      for (const vc of visualCards) {
+        const imgRes = await fetch(`${baseUrl}${vc.imageUrl}`);
+        assert.equal(imgRes.status, 200, `Expected 200 for ${vc.imageUrl}`);
+        assert.ok((imgRes.headers.get('content-type') || '').includes('image/svg+xml'));
+      }
+
+      // Enqueue custom background prep job and verify async completion
+      const prepRes = await fetch(`${baseUrl}/api/feed/prepare`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceText: 'Sleep is far from a passive shutdown. Deep sleep helps your brain consolidate new memories and stay resilient.',
+          level: 'B1'
+        })
+      });
+      assert.equal(prepRes.status, 200);
+      const prepJson = await prepRes.json();
+      assert.equal(prepJson.ok, true);
+      assert.ok(prepJson.job?.id);
+
+      // Poll briefly until async worker finishes
+      let doneJob = null;
+      let latestSnap = null;
+      for (let attempt = 0; attempt < 25; attempt++) {
+        await new Promise(r => setTimeout(r, 120));
+        const pollRes = await fetch(`${baseUrl}/api/feed/prepared`);
+        latestSnap = await pollRes.json();
+        doneJob = (latestSnap.jobs || []).find(j => j.id === prepJson.job.id && j.status === 'ready');
+        if (doneJob) break;
+      }
+      assert.ok(doneJob, 'Expected background prep job to reach ready status');
+      const builtPack = (latestSnap.packs || []).find(p => p.id === doneJob.packId);
+      assert.ok(builtPack && builtPack.cards.length >= 3, 'Expected built pack with rich cards');
+      assert.ok(!JSON.stringify(builtPack).includes('连接 AI 可补全'), 'Prepared pack must never contain placeholder copy');
+
+      // Verify daily-plan endpoint
+      const planRes = await fetch(`${baseUrl}/api/feed/daily-plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic: 'workplace', level: 'B1', autoPrep: true, triggerNow: true })
+      });
+      assert.equal(planRes.status, 200);
+      const planJson = await planRes.json();
+      assert.equal(planJson.ok, true);
+      assert.equal(planJson.plan.topic, 'workplace');
+      assert.ok(planJson.job?.id);
+    });
+
     console.log(`\nAll ${passed} smoke tests passed!`);
   } finally {
     if (rateLimitServer) {

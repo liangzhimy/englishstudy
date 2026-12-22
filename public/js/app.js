@@ -17,7 +17,7 @@ import { applyTheme, renderMorphemes, renderBottomSheetFrame, renderBusyOverlay 
 import { playSound, launchConfetti, renderOnboarding, handleOnboardingAction } from './features/mascot-delight.js';
 import {
   renderTodayTab, renderFeedFilterSheet, renderUniversalIngestSheet,
-  detectIngestKind, ingestUserSourceToFeed, launchPassageSwipeFeed,
+  detectIngestKind, ingestUserSourceToFeed, hydratePreparedFeed, launchPassageSwipeFeed,
   bindFeedEvents, handleFeedAction, stopFeedAudio
 } from './features/today-view.js';
 import { renderReadTab, renderReaderToolsSheet, bindReaderEvents, handleReaderAction, stopShadowing } from './features/reader-view.js';
@@ -639,6 +639,7 @@ try {
 } catch {}
 
 render();
+hydratePreparedFeed(ctx, { initialLoad: true });
 checkBackendHealth(state.settings.apiBase).then(async (h) => {
   if (h && h.ok) {
     const imgRes = await fetchCachedImagesList(state.settings.apiBase);

@@ -13,19 +13,36 @@ import {
   computeStreakWithFreeze, evaluateBadges
 } from '../core/srs-fsrs.js';
 import { renderMorphemes } from './ui-kit.js';
+import {
+  CLIENT_STARTER_CARDS,
+  DEFAULT_PREP_PRESETS,
+  mapPreparedCardsToSlides,
+  getActivePrepJob,
+  getPendingReadyPack,
+  hydratePreparedFeed,
+  enqueueBackgroundPrep,
+  injectPreparedPackToTop,
+  renderUpgradeSlide,
+  renderCollocationSlide,
+  renderDeconstructSlide,
+  renderTrapSlide,
+  handlePreparedCardAction
+} from './prepared-cards.js';
+
+export { hydratePreparedFeed };
 
 const FEED_FILTER_META = {
-  all: { label: '智能混刷', emoji: '✨', desc: '优先推送你投喂的内容 + FSRS 抗遗忘算法编排' },
-  mine: { label: '只刷我投喂的', emoji: '📥', desc: '专注强化你自己粘贴过的单词、句子与长文精华' },
-  passage: { label: '文章切片', emoji: '📰', desc: '把当前精读外刊切成全屏卡片，3 分钟上滑刷透' },
+  all: { label: '精装混刷', emoji: '✨', desc: '后台精编图文卡（B1–B2 实用优先）+ 抗遗忘复现' },
+  mine: { label: '只刷我投喂的', emoji: '📥', desc: '专注强化你自己粘贴或后台定制的专属内容' },
+  passage: { label: '文章切片', emoji: '📰', desc: '把当前精读文章切成全屏卡片，3 分钟上滑刷透' },
   challenge: { label: '高能挑战', emoji: '⚡', desc: '纯二选一语境辨析 + 单手词根积木快拼' },
   audio: { label: '听读切片', emoji: '🎧', desc: '外刊金句听读 + 专属 30 秒磨耳朵微故事' }
 };
 
 const QUICK_INGEST_SAMPLES = [
-  { label: '单词：ephemeral', text: 'ephemeral' },
-  { label: '句子：AI 与专注', text: 'Ubiquitous notifications slowly erode our cognitive endurance at the expense of genuine creativity.' },
-  { label: '长文：睡眠与记忆', text: 'Sleep is far from a passive shutdown. During deep slow-wave cycles, the hippocampus actively consolidates fragile daytime impressions into resilient long-term networks. Chronic sleep deprivation exacerbates emotional volatility and undermines deliberate decision-making.' }
+  { label: '单词：resilient', text: 'resilient' },
+  { label: '句子：职场与习惯', text: 'Instead of waiting for the perfect plan, small daily habits matter far more than occasional bursts of motivation.' },
+  { label: '长文：睡眠与记忆', text: 'Sleep is far from a passive shutdown. Deep sleep helps your brain consolidate new memories and stay resilient during stressful weeks. Chronic sleep deprivation can exacerbate fatigue and hurt daily focus.' }
 ];
 
 const DISTRACTOR_PARTS = [
@@ -719,25 +736,36 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
     ...Object.values(state.wordsDb || {}).filter(w => !state.deckWords?.[w.word])
   ];
 
+  const mutedSet = new Set(state.mutedCardIds || []);
   const batch = [];
 
   if (activeFilter === 'mine') {
+    const fedPacks = (ui.preparedPacks || []).filter(p => p.sourceKind === 'user_fed' || p.sourceKind === 'topic_prep');
+    fedPacks.slice(0, 2).forEach(pack => {
+      batch.push(...mapPreparedCardsToSlides(pack.cards, pack, mutedSet));
+    });
     const myWords = deckWordList.filter(w => w.userFed);
     const myPassages = (state.passages || []).filter(p => p.userFed);
     const myQuotes = myPassages.slice(0, 2).flatMap(p => buildQuoteCardsFromPassage(p, state));
     if (myWords.length > 0 || myQuotes.length > 0) {
       const cards = buildReinforcementCardsForWords(
-        myWords.slice(0, 5),
-        myQuotes.slice(0, 4),
+        myWords.slice(0, 4),
+        myQuotes.slice(0, 3),
         allWords,
         '我的投喂语料',
         state,
         ui
       );
       batch.push(...cards);
-    } else {
-      // Helpful gentle fallback card if user hasn't pasted anything yet
-      if (allWords[0]) batch.push({ uid: nextUid('word'), type: 'word', wordKey: allWords[0].word });
+    }
+    if (batch.length === 0) {
+      // Friendly starter fallback if user hasn't fed custom content yet
+      const fallbackPack = ui.preparedPacks?.[0];
+      if (fallbackPack) {
+        batch.push(...mapPreparedCardsToSlides(fallbackPack.cards.slice(0, 4), fallbackPack, mutedSet));
+      } else {
+        batch.push(...mapPreparedCardsToSlides(CLIENT_STARTER_CARDS.slice(0, 4), { id: 'starter_fallback', title: '新手体验包' }, mutedSet).map(c => ({ ...c, isStarterFallback: true })));
+      }
     }
   } else if (activeFilter === 'passage') {
     const pid = passageId || ui.feedPassageId || ui.activePassageId || state.passages?.[0]?.id;
@@ -751,8 +779,12 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
       batch.push(...cards);
     }
   } else if (activeFilter === 'challenge') {
+    const starterTraps = ((ui.preparedPacks || []).flatMap(p => p.cards || []).filter(c => c.type === 'trap' && !mutedSet.has(c.id)));
+    if (starterTraps.length > 0 && !append) {
+      batch.push(...mapPreparedCardsToSlides(starterTraps.slice(0, 3), { id: 'traps', title: '高频易混坑' }, mutedSet));
+    }
     const pool = append ? shuffle(allWords) : allWords;
-    pool.slice(0, 6).forEach((w, idx) => {
+    pool.slice(0, 5).forEach((w, idx) => {
       if (idx % 2 === 0) {
         const qz = buildTwoChoiceQuizCard(w, allWords);
         if (qz) batch.push(qz);
@@ -771,7 +803,23 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
       buildQuoteCardsFromPassage(p, state).slice(0, 3).forEach(q => batch.push(q));
     });
   } else {
-    // 'all': User-fed first + FSRS-orchestrated heterogeneous anti-forgetting feed!
+    // 'all': Lead with rich, friendly B1-B2 illustrated prepared cards so cold-start feels immediately useful!
+    if (!append) {
+      const preparedTop = ui.preparedPacks?.[0];
+      if (preparedTop && Array.isArray(preparedTop.cards) && preparedTop.cards.length > 0) {
+        batch.push(...mapPreparedCardsToSlides(preparedTop.cards, preparedTop, mutedSet));
+      } else {
+        batch.push(
+          ...mapPreparedCardsToSlides(
+            CLIENT_STARTER_CARDS,
+            { id: 'starter_fallback', title: '新手体验包 · B1–B2 实用表达' },
+            mutedSet
+          ).map(c => ({ ...c, isStarterFallback: true }))
+        );
+      }
+    }
+
+    // Follow seamlessly with FSRS-scheduled personal words, quotes & audio story
     const words = append ? shuffle(allWords) : allWords;
     const passage =
       (state.passages || []).find(p => p.userFed) ||
@@ -781,8 +829,6 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
     const w0 = words[0];
     const w1 = words[1];
     const w2 = words[2];
-    const w3 = words[3];
-    const w4 = words[4];
 
     if (w0) batch.push({ uid: nextUid('word'), type: 'word', wordKey: w0.word, isUserFed: Boolean(w0.userFed) });
     if (quotes[0]) batch.push(quotes[0]);
@@ -791,17 +837,6 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
       if (qz) batch.push(qz);
     }
     if (w2) batch.push({ uid: nextUid('word'), type: 'word', wordKey: w2.word, isUserFed: Boolean(w2.userFed) });
-    if (w3) {
-      const mp = buildMorphemeCard(w3);
-      if (mp) batch.push(mp);
-      else batch.push({ uid: nextUid('word'), type: 'word', wordKey: w3.word, isUserFed: Boolean(w3.userFed) });
-    }
-    if (quotes[1]) batch.push(quotes[1]);
-    if (w4) {
-      batch.push({ uid: nextUid('word'), type: 'word', wordKey: w4.word, isUserFed: Boolean(w4.userFed) });
-      const qz2 = buildTwoChoiceQuizCard(w4, allWords);
-      if (qz2) batch.push(qz2);
-    }
     batch.push(buildMiniStoryCard(state, ui));
   }
 
@@ -983,6 +1018,8 @@ function renderAmbientTopStrip(ctx, idx, total, cardBadge) {
   const goal = state.dailyGoal || 12;
   const streakInfo = computeStreakWithFreeze(state);
   const filterMeta = FEED_FILTER_META[ui.feedFilter || 'all'] || FEED_FILTER_META.all;
+  const activeJob = getActivePrepJob(ui);
+  const readyPack = !activeJob ? getPendingReadyPack(ui) : null;
 
   return `
     <div class="flex items-center justify-between gap-2 px-1 pt-1 select-none pointer-events-none">
@@ -996,11 +1033,24 @@ function renderAmbientTopStrip(ctx, idx, total, cardBadge) {
         ${ui.feedCombo >= 2 ? `<span class="font-extrabold" style="color:var(--brand-amber, #F59E0B);">🔥×${ui.feedCombo}</span>` : ''}
       </div>
 
-      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[var(--muted-foreground)]"
-        style="background:color-mix(in srgb, var(--card) 72%, transparent); border:1px solid var(--card-border); backdrop-filter:blur(12px);">
-        <span>${cardBadge || `${filterMeta.emoji} ${filterMeta.label}`}</span>
-        <span class="font-mono tabular-nums opacity-75">${idx + 1}/${total}</span>
-      </div>
+      ${readyPack ? `
+        <button type="button" data-action="feed-open-ready-pack" data-pack-id="${esc(readyPack.id)}"
+          class="m-tap pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold shadow-sm border-0"
+          style="background:var(--primary); color:var(--primary-foreground);">
+          <span>✨ 新图文卡已备好 · 插队</span>
+        </button>
+      ` : activeJob ? `
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
+          style="background:color-mix(in srgb, var(--brand-cobalt, #2563EB) 14%, var(--card)); border:1px solid color-mix(in srgb, var(--brand-cobalt, #2563EB) 30%, var(--border)); color:var(--brand-cobalt, #2563EB);">
+          <span>🎨 后台备课 ${activeJob.progress || 1}/${activeJob.totalSteps || 4}</span>
+        </div>
+      ` : `
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[var(--muted-foreground)]"
+          style="background:color-mix(in srgb, var(--card) 72%, transparent); border:1px solid var(--card-border); backdrop-filter:blur(12px);">
+          <span>${cardBadge || `${filterMeta.emoji} ${filterMeta.label}`}</span>
+          <span class="font-mono tabular-nums opacity-75">${idx + 1}/${total}</span>
+        </div>
+      `}
     </div>
   `;
 }
@@ -1563,6 +1613,10 @@ export function renderSwipeFeedTab(ctx) {
   return `
     <div id="feed-viewport" class="feed-viewport hide-scrollbar" aria-label="刷英语竖屏卡片流">
       ${deck.map((card, idx) => {
+        if (card.type === 'upgrade') return renderUpgradeSlide(ctx, card, idx, total, renderAmbientTopStrip, getCardState);
+        if (card.type === 'collocation') return renderCollocationSlide(ctx, card, idx, total, renderAmbientTopStrip, getCardState);
+        if (card.type === 'deconstruct') return renderDeconstructSlide(ctx, card, idx, total, renderAmbientTopStrip, getCardState);
+        if (card.type === 'trap') return renderTrapSlide(ctx, card, idx, total, renderAmbientTopStrip, getCardState);
         if (card.type === 'boomerang') return renderBoomerangSlide(ctx, card, idx, total);
         if (card.type === 'quiz') return renderQuizSlide(ctx, card, idx, total);
         if (card.type === 'morpheme') return renderMorphemeSlide(ctx, card, idx, total);
@@ -1578,16 +1632,33 @@ export function renderFeedFilterSheet(ctx) {
   const { state, ui } = ctx;
   const activeFilter = ui.feedFilter || 'all';
   const curPassage = (state.passages || []).find(p => p.id === (ui.feedPassageId || ui.activePassageId)) || state.passages?.[0];
+  const packs = ui.preparedPacks || [];
 
   return `
     <div class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-extrabold m-0">切换你的刷英语流</h3>
-          <p class="text-xs text-[var(--muted-foreground)] m-0">上下滑即可学习，底层 FSRS 自动追踪抗遗忘</p>
+          <p class="text-xs text-[var(--muted-foreground)] m-0">后台精编图文卡 + FSRS 抗遗忘算法编排</p>
         </div>
         <button type="button" data-action="close-sheet" class="m-tap w-9 h-9 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="关闭">${ICONS.close}</button>
       </div>
+
+      ${packs.length > 0 ? `
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-[var(--muted-foreground)]">🎨 后台已备好的精装图文卡包（点即插队开刷）</div>
+          <div class="flex gap-2 overflow-x-auto hide-scrollbar pb-0.5">
+            ${packs.slice(0, 5).map(p => `
+              <button type="button" data-action="feed-open-ready-pack" data-pack-id="${esc(p.id)}"
+                class="m-tap shrink-0 px-3 py-2 rounded-2xl border text-left max-w-[200px]"
+                style="border-color:color-mix(in srgb, var(--primary) 30%, var(--border)); background:color-mix(in srgb, var(--primary) 7%, var(--card));">
+                <div class="text-xs font-extrabold text-[var(--foreground)] truncate">${esc(p.title)}</div>
+                <div class="text-xs text-[var(--muted-foreground)]">${esc(p.level || 'B1')} · ${(p.cards || []).length} 张卡</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       <div class="space-y-2">
         ${Object.entries(FEED_FILTER_META).map(([key, meta]) => {
@@ -1611,7 +1682,7 @@ export function renderFeedFilterSheet(ctx) {
       <div class="grid grid-cols-2 gap-2.5 pt-1">
         <button type="button" data-action="open-import"
           class="btn-3d btn-3d-coral py-3 text-xs">
-          ${ICONS.plus}<span>粘贴内容进刷流</span>
+          ${ICONS.plus}<span>后台备课 / 投喂</span>
         </button>
         <button type="button" data-action="open-speaking" data-mode="roleplay"
           class="btn-3d btn-3d-cobalt py-3 text-xs">
@@ -1626,33 +1697,81 @@ export function renderUniversalIngestSheet(ctx) {
   const { ui, aiStatus } = ctx;
   const currentText = ui.importText || '';
   const detected = detectIngestKind(currentText);
+  const activeLevel = ui.prepLevel || 'B1';
+  const presets = (ui.prepPresets && ui.prepPresets.length) ? ui.prepPresets : DEFAULT_PREP_PRESETS;
+  const activeJob = getActivePrepJob(ui);
+
+  const levels = [
+    { id: 'B1', label: 'B1 轻松实用' },
+    { id: 'B2', label: 'B2 进阶地道' },
+    { id: 'C1', label: 'C1 深度外刊' }
+  ];
 
   return `
-    <div class="space-y-4">
+    <div class="space-y-3.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h3 class="text-base font-extrabold m-0">投喂内容到你的刷流</h3>
-          <p class="text-xs text-[var(--muted-foreground)] m-0">${aiStatus.online ? `✨ ${esc(aiStatus.llmModel)} 自动提纯拆解` : '✨ 智能词素拆解引擎 · 即贴即刷'}</p>
+          <h3 class="text-base font-extrabold m-0">后台备课 · 投喂到刷流</h3>
+          <p class="text-xs text-[var(--muted-foreground)] m-0">${aiStatus.online ? `✨ ${esc(aiStatus.llmModel)} 后台精编内容与配图，零等待` : '✨ 后台智能精编 + 专属概念配图，默认 B1 轻松难度'}</p>
         </div>
         <button type="button" data-action="close-sheet"
           class="m-tap w-9 h-9 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="关闭">${ICONS.close}</button>
       </div>
 
+      ${activeJob ? `
+        <div class="px-3.5 py-2 rounded-2xl text-xs font-bold flex items-center justify-between gap-2"
+          style="background:color-mix(in srgb, var(--brand-cobalt, #2563EB) 12%, var(--card)); color:var(--brand-cobalt, #2563EB);">
+          <span class="truncate">🎨 ${esc(activeJob.stage || '后台备课进行中…')}</span>
+          <span class="font-mono shrink-0">${activeJob.progress || 1}/${activeJob.totalSteps || 4}</span>
+        </div>
+      ` : ''}
+
+      <!-- Difficulty Level Selector (Default B1 - Friendly & Practical!) -->
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs font-bold text-[var(--muted-foreground)] shrink-0">难度：</span>
+        ${levels.map(lv => {
+          const active = activeLevel === lv.id;
+          return `
+            <button type="button" data-action="feed-set-prep-level" data-level="${lv.id}"
+              class="m-tap px-3 py-1 rounded-full text-xs font-bold border"
+              style="${active
+                ? 'background:var(--primary); color:var(--primary-foreground); border-color:var(--primary);'
+                : 'background:var(--content); color:var(--foreground); border-color:var(--border);'}">
+              ${lv.label}
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <!-- 1-Tap Background Topic Prep (Instant Experience Without Typing!) -->
+      <div class="space-y-1.5">
+        <div class="text-xs font-bold text-[var(--muted-foreground)]">点一下，让后台直接为你准备一整套图文卡：</div>
+        <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
+          ${presets.map(p => `
+            <button type="button" data-action="feed-prep-preset" data-topic="${esc(p.id)}"
+              class="m-tap shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap"
+              style="background:color-mix(in srgb, var(--brand-emerald, #10B981) 10%, var(--card)); border-color:color-mix(in srgb, var(--brand-emerald, #10B981) 28%, var(--border)); color:var(--foreground);">
+              ${esc(p.label)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
       <!-- Live Smart Input-Type Detection Pill -->
       <div id="ingest-kind-badge" class="px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 border"
-        style="background:color-mix(in srgb, var(--brand-emerald, #10B981) 10%, var(--card)); border-color:color-mix(in srgb, var(--brand-emerald, #10B981) 28%, var(--border)); color:var(--foreground);">
+        style="background:color-mix(in srgb, var(--brand-emerald, #10B981) 8%, var(--card)); border-color:color-mix(in srgb, var(--brand-emerald, #10B981) 24%, var(--border)); color:var(--foreground);">
         <span>${detected.emoji}</span>
         <span class="truncate">${esc(detected.label)}</span>
       </div>
 
       <!-- Single Universal Textarea (Word / Phrase / Sentence / Long Article / URL) -->
-      <textarea id="m-imp-text" rows="5"
-        placeholder="直接粘贴任意英文单词、短语、句子、长文章，或文章链接（https://...）&#10;&#10;系统会自动过滤简单词，把需要记忆的重点词、语块与原句拆成卡片置顶加入你的刷流…"
+      <textarea id="m-imp-text" rows="4"
+        placeholder="或者粘贴你想学的英文单词、句子、文章或链接（https://...）&#10;提交后会在后台自动精编成「地道升级 / 高频搭配 / 句型剥壳」图文卡，备好立刻提示开刷！"
         class="w-full p-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-sm leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">${esc(currentText)}</textarea>
 
-      <!-- Compact 1-Tap Try Pills -->
+      <!-- Compact 1-Tap Try Samples -->
       <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
-        <span class="text-xs text-[var(--muted-foreground)] shrink-0">试试：</span>
+        <span class="text-xs text-[var(--muted-foreground)] shrink-0">示例：</span>
         ${QUICK_INGEST_SAMPLES.map((s, idx) => `
           <button type="button" data-action="fill-quick-ingest" data-idx="${idx}"
             class="m-tap shrink-0 px-3 py-1.5 rounded-full bg-[var(--content)] text-xs font-semibold text-[var(--foreground)] whitespace-nowrap">
@@ -1669,7 +1788,7 @@ export function renderUniversalIngestSheet(ctx) {
         </button>
         <button type="button" data-action="submit-universal-feed"
           class="btn-3d btn-3d-coral py-3.5 text-sm">
-          ${ICONS.sparkles}<span>拆解加入刷流</span>
+          ${ICONS.sparkles}<span>后台精编配图</span>
         </button>
       </div>
     </div>
@@ -1752,6 +1871,10 @@ export function bindFeedEvents(ctx) {
 
 export function handleFeedAction(act, el, ctx) {
   const { state, ui } = ctx;
+
+  if (handlePreparedCardAction(act, el, ctx, { getCardState, advanceToNextSlide })) {
+    return true;
+  }
 
   switch (act) {
     case 'feed-open-filter':
@@ -2051,9 +2174,24 @@ export function handleFeedAction(act, el, ctx) {
 
     case 'submit-universal-feed': {
       const ta = document.getElementById('m-imp-text');
-      const val = ta ? ta.value : (ui.importText || '');
+      const val = (ta ? ta.value : (ui.importText || '')).trim();
       ui.importText = val;
-      ingestUserSourceToFeed(ctx, val);
+      if (!val) {
+        ctx.showToast('请粘贴英文内容，或直接点上方主题让后台备课');
+        return true;
+      }
+      if (/^https?:\/\//i.test(val)) {
+        ingestUserSourceToFeed(ctx, val);
+        return true;
+      }
+      enqueueBackgroundPrep(ctx, {
+        sourceText: val,
+        level: ui.prepLevel || state.settings?.difficultyThreshold || 'B1'
+      }).then(ok => {
+        if (!ok) {
+          ingestUserSourceToFeed(ctx, val);
+        }
+      });
       return true;
     }
 

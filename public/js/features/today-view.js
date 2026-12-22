@@ -5,6 +5,7 @@ export {
   renderUniversalIngestSheet,
   detectIngestKind,
   ingestUserSourceToFeed,
+  hydratePreparedFeed,
   buildFeedBatch,
   launchPassageSwipeFeed,
   bindFeedEvents,
