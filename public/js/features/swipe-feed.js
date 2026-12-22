@@ -5,7 +5,8 @@
 import { ICONS } from '../core/icons.js';
 import {
   esc, getTodayCount, getCachedImage, getPassageViewData,
-  recordTodayReview, normalizeWord, findWord, speakText, stopSpeaking
+  recordTodayReview, normalizeWord, findWord, speakText, stopSpeaking,
+  buildSynthesizedWord, mergeAiPassageResult
 } from '../core/store.js';
 import {
   DAY_MS, nowMs, isDue, computeRetention, getStage, applyReview,
@@ -14,11 +15,18 @@ import {
 import { renderMorphemes } from './ui-kit.js';
 
 const FEED_FILTER_META = {
-  all: { label: '智能混刷', emoji: '✨', desc: 'FSRS 抗遗忘算法编排：词根 · 金句 · 挑战 · 故事' },
+  all: { label: '智能混刷', emoji: '✨', desc: '优先推送你投喂的内容 + FSRS 抗遗忘算法编排' },
+  mine: { label: '只刷我投喂的', emoji: '📥', desc: '专注强化你自己粘贴过的单词、句子与长文精华' },
   passage: { label: '文章切片', emoji: '📰', desc: '把当前精读外刊切成全屏卡片，3 分钟上滑刷透' },
   challenge: { label: '高能挑战', emoji: '⚡', desc: '纯二选一语境辨析 + 单手词根积木快拼' },
   audio: { label: '听读切片', emoji: '🎧', desc: '外刊金句听读 + 专属 30 秒磨耳朵微故事' }
 };
+
+const QUICK_INGEST_SAMPLES = [
+  { label: '单词：ephemeral', text: 'ephemeral' },
+  { label: '句子：AI 与专注', text: 'Ubiquitous notifications slowly erode our cognitive endurance at the expense of genuine creativity.' },
+  { label: '长文：睡眠与记忆', text: 'Sleep is far from a passive shutdown. During deep slow-wave cycles, the hippocampus actively consolidates fragile daytime impressions into resilient long-term networks. Chronic sleep deprivation exacerbates emotional volatility and undermines deliberate decision-making.' }
+];
 
 const DISTRACTOR_PARTS = [
   { t: 're-', m: '再次/回', role: 'prefix' },
@@ -253,8 +261,8 @@ function buildQuoteCardsFromPassage(passage, state) {
   });
 }
 
-function buildMiniStoryCard(state, ui) {
-  // Prioritize recent missed words from this session so the learning loop is tightly closed!
+function buildMiniStoryCard(state, ui, priorityWords = []) {
+  // Prioritize freshly fed words and recent missed words so the learning loop is tightly closed!
   const missedWords = (ui.feedRecentMissed || [])
     .map(wk => state.deckWords?.[wk] || state.wordsDb?.[wk])
     .filter(Boolean);
@@ -264,7 +272,7 @@ function buildMiniStoryCard(state, ui) {
 
   const pickedWords = [];
   const seenW = new Set();
-  for (const w of [...missedWords, ...dueWords, ...fallbackWords]) {
+  for (const w of [...(priorityWords || []), ...missedWords, ...dueWords, ...fallbackWords]) {
     if (!w?.word || seenW.has(w.word)) continue;
     seenW.add(w.word);
     pickedWords.push(w);
@@ -310,13 +318,398 @@ function buildMiniStoryCard(state, ui) {
   };
 }
 
+export function detectIngestKind(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!txt) {
+    return { kind: 'empty', emoji: '✨', label: '支持：单词 · 短语 · 句子 · 长文章 · 网页链接' };
+  }
+  if (/^https?:\/\/\S+$/i.test(txt)) {
+    return { kind: 'url', emoji: '🔗', label: '识别为网页链接 · 将抓取正文并拆解注入刷流' };
+  }
+  const tokens = txt.split(/\s+/).filter(Boolean);
+  if (tokens.length === 1 && /^[A-Za-z][A-Za-z'-]{1,32}$/.test(tokens[0])) {
+    return { kind: 'word', emoji: '🌿', label: `识别为单词「${tokens[0]}」· 将拆词根并生成强化卡` };
+  }
+  const sentenceSplits = txt.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [txt];
+  if (tokens.length <= 5 && sentenceSplits.length === 1 && !/[.!?]$/.test(txt) && txt.length <= 48) {
+    return { kind: 'phrase', emoji: '🌈', label: '识别为地道短语 · 将构建语块联想并加入刷流' };
+  }
+  if (sentenceSplits.length === 1 && tokens.length <= 28) {
+    return { kind: 'sentence', emoji: '💎', label: `识别为精选句子（${tokens.length} 词）· 将提取难词与语块加入刷流` };
+  }
+  return { kind: 'passage', emoji: '📰', label: `识别为长文语料（${tokens.length} 词）· 将过滤简单词并切片注入刷流` };
+}
+
+function buildReinforcementCardsForWords(words, quotes, allWords, sourceLabel, state, ui) {
+  const cards = [];
+  const maxLen = Math.max(quotes.length, words.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (quotes[i]) cards.push({ ...quotes[i], isUserFed: true });
+    if (words[i]) {
+      cards.push({
+        uid: nextUid('word'),
+        type: 'word',
+        wordKey: words[i].word,
+        fromPassage: sourceLabel,
+        isUserFed: true
+      });
+      if (i === 0 || i === 2) {
+        const qz = buildTwoChoiceQuizCard(words[i], allWords);
+        if (qz) cards.push({ ...qz, isUserFed: true });
+      }
+      if (i === 0 || i === 1) {
+        const mp = buildMorphemeCard(words[i]);
+        if (mp) cards.push({ ...mp, isUserFed: true });
+      }
+    }
+  }
+  if (words.length >= 2) {
+    const story = buildMiniStoryCard(state, ui, words);
+    if (story) cards.push({ ...story, title: '刚投喂内容 · 30秒串联听读', subtitle: '把你刚才拆出的核心词织进一段微故事' });
+  }
+  return cards;
+}
+
+export async function ingestUserSourceToFeed(ctx, rawInput) {
+  const { state, ui, aiStatus } = ctx;
+  const txt = String(rawInput || '').trim();
+  const detected = detectIngestKind(txt);
+  if (detected.kind === 'empty') {
+    ctx.showToast('请先粘贴英文单词、句子、文章或链接');
+    return false;
+  }
+
+  stopFeedAudio();
+  const now = nowMs();
+  const allWordsSnapshot = [
+    ...Object.values(state.deckWords || {}),
+    ...Object.values(state.wordsDb || {})
+  ];
+
+  // 1. URL -> fetch readable text first, then decompose as passage
+  if (detected.kind === 'url') {
+    if (!aiStatus.online) {
+      ctx.showToast('当前离线，无法抓取网页链接，请直接粘贴文章正文');
+      return false;
+    }
+    ui.sheet = null;
+    aiStatus.busyMsg = '正在抓取网页正文并拆解记忆卡片…';
+    ctx.render();
+    try {
+      const res = await ctx.apiPost('/api/ai/fetch-url', { url: txt });
+      aiStatus.busyMsg = '';
+      if (!res?.text || res.text.trim().length < 10) {
+        throw new Error('未能提取到有效英文正文');
+      }
+      ui.importTitle = res.title || '';
+      return await ingestUserSourceToFeed(ctx, res.text);
+    } catch (err) {
+      aiStatus.busyMsg = '';
+      ctx.showToast(`网页抓取失败：${err.message}`);
+      ctx.render();
+      return false;
+    }
+  }
+
+  // 2. Single Word -> AI root expansion (or local morpheme parse) -> top-of-feed bundle
+  if (detected.kind === 'word') {
+    const wk = normalizeWord(txt);
+    ui.sheet = null;
+    let targetWord = null;
+
+    if (aiStatus.online) {
+      aiStatus.busyMsg = `AI 正在拆解「${wk}」的词根与例句…`;
+      ctx.render();
+      try {
+        const res = await ctx.apiPost('/api/ai/expand-root', { query: wk });
+        const rootObj = res?.root;
+        const incomingWords = Array.isArray(res?.words) ? res.words : [];
+        const rootId = normalizeWord(rootObj?.id || rootObj?.root || wk) || wk;
+        if (rootObj) {
+          const ex = state.rootsDb[rootId] || { derivatives: [] };
+          const dSet = new Set(ex.derivatives || []);
+          incomingWords.forEach(w => { if (w?.word) dSet.add(String(w.word).toLowerCase()); });
+          state.rootsDb[rootId] = { ...ex, ...rootObj, id: rootId, derivatives: Array.from(dSet) };
+        }
+        incomingWords.forEach(w => {
+          if (!w?.word) return;
+          const k = String(w.word).toLowerCase().trim();
+          state.wordsDb[k] = { ...(state.wordsDb[k] || {}), ...w, word: k, rootId };
+          if (k === wk) targetWord = state.wordsDb[k];
+        });
+        if (!targetWord && incomingWords[0]) {
+          targetWord = state.wordsDb[String(incomingWords[0].word).toLowerCase()];
+        }
+      } catch {
+        // Fallback to local morpheme synthesizer cleanly
+      } finally {
+        aiStatus.busyMsg = '';
+      }
+    }
+
+    if (!targetWord) {
+      targetWord = buildSynthesizedWord(wk, '');
+    }
+    if (!targetWord) {
+      ctx.showToast('请输入有效的英文单词');
+      return false;
+    }
+
+    state.wordsDb[targetWord.word] = { ...(state.wordsDb[targetWord.word] || {}), ...targetWord };
+    state.deckWords[targetWord.word] = {
+      ...(state.deckWords[targetWord.word] || {}),
+      ...targetWord,
+      reps: state.deckWords[targetWord.word]?.reps || 0,
+      stability: state.deckWords[targetWord.word]?.stability || 0.6,
+      difficulty: state.deckWords[targetWord.word]?.difficulty || 5.2,
+      ease: state.deckWords[targetWord.word]?.ease || 2.5,
+      lastReviewed: now,
+      nextReview: now,
+      lapses: state.deckWords[targetWord.word]?.lapses || 0,
+      userFed: true,
+      fedAt: now
+    };
+
+    const injected = buildReinforcementCardsForWords(
+      [state.deckWords[targetWord.word]],
+      [],
+      [state.deckWords[targetWord.word], ...allWordsSnapshot],
+      '我的投喂单词',
+      state,
+      ui
+    );
+    ui.feedDeck = [...injected, ...(ui.feedDeck || [])];
+    ui.feedActiveIdx = 0;
+    ui.feedScrollPending = 0;
+    ui.tab = 'today';
+    ui.importText = '';
+    ui.importTitle = '';
+    ctx.saveState();
+    ctx.playSound?.('correct');
+    ctx.showToast(`已拆解「${targetWord.word}」并生成 ${injected.length} 张强化卡置顶开刷！`);
+    ctx.render();
+    return true;
+  }
+
+  // 3. Short Phrase -> AI chunk cluster (or local chunk + words) -> top-of-feed bundle
+  if (detected.kind === 'phrase') {
+    ui.sheet = null;
+    let chunkObj = null;
+
+    if (aiStatus.online) {
+      aiStatus.busyMsg = `AI 正在构建「${txt}」语块联想簇…`;
+      ctx.render();
+      try {
+        const res = await ctx.apiPost('/api/ai/expand-chunk', { query: txt });
+        const raw = res?.chunk || (res?.phrase ? res : null);
+        if (raw?.phrase) {
+          const cid = raw.id || `chunk_fed_${Date.now().toString(36)}`;
+          chunkObj = {
+            id: cid,
+            phrase: String(raw.phrase).trim(),
+            zh: raw.zh || '来自你的投喂短语',
+            register: raw.register || '我的投喂',
+            example: raw.example || txt,
+            exampleZh: raw.exampleZh || '',
+            synonyms: Array.isArray(raw.synonyms) ? raw.synonyms : [],
+            antonyms: Array.isArray(raw.antonyms) ? raw.antonyms : [],
+            cousins: Array.isArray(raw.cousins) ? raw.cousins : []
+          };
+        }
+      } catch {
+        // Fallback locally
+      } finally {
+        aiStatus.busyMsg = '';
+      }
+    }
+
+    if (!chunkObj) {
+      const existing = (state.chunksDb || []).find(c => (c.phrase || '').toLowerCase() === txt.toLowerCase());
+      chunkObj = existing || {
+        id: `chunk_fed_${Date.now().toString(36)}`,
+        phrase: txt,
+        zh: '来自你的投喂语块（连接 AI 可拓展同义升级）',
+        register: '我的投喂',
+        example: txt,
+        exampleZh: '',
+        synonyms: [],
+        antonyms: [],
+        cousins: []
+      };
+    }
+
+    if (!state.chunksDb.some(c => c.id === chunkObj.id)) state.chunksDb.unshift(chunkObj);
+    state.deckChunks[chunkObj.id] = {
+      ...chunkObj,
+      reps: state.deckChunks[chunkObj.id]?.reps || 0,
+      stability: state.deckChunks[chunkObj.id]?.stability || 0.8,
+      difficulty: 5.0,
+      ease: 2.5,
+      lastReviewed: now,
+      nextReview: now,
+      userFed: true,
+      fedAt: now
+    };
+
+    const quoteCard = {
+      uid: nextUid('quote'),
+      type: 'quote',
+      passageId: null,
+      passageTitle: '我的投喂语块',
+      category: chunkObj.register || '我的投喂',
+      sliceLabel: '📥 我的投喂',
+      text: chunkObj.example || chunkObj.phrase,
+      zh: chunkObj.exampleZh || chunkObj.zh,
+      words: [],
+      chunks: [chunkObj.id],
+      primaryWordKey: null,
+      primaryChunkId: chunkObj.id,
+      primaryChunkPhrase: chunkObj.phrase,
+      isUserFed: true
+    };
+
+    ui.feedDeck = [quoteCard, ...(ui.feedDeck || [])];
+    ui.feedActiveIdx = 0;
+    ui.feedScrollPending = 0;
+    ui.tab = 'today';
+    ui.importText = '';
+    ui.importTitle = '';
+    ctx.saveState();
+    ctx.playSound?.('correct');
+    ctx.showToast(`已收录语块「${chunkObj.phrase}」并置顶加入刷流！`);
+    ctx.render();
+    return true;
+  }
+
+  // 4. Sentence or Long Article -> Save passage, distill (AI or local morphology), commit all to FSRS, prepend rich card stream to Feed!
+  ui.sheet = null;
+  const firstLine = txt.split(/[\n.!?]/)[0].trim();
+  const autoTitle = (ui.importTitle || '').trim() ||
+    (firstLine.length > 34 ? `${firstLine.slice(0, 34)}…` : firstLine) ||
+    (detected.kind === 'sentence' ? '我的精选英文句' : '我的投喂长文');
+
+  const pid = `p_${Date.now()}`;
+  const np = {
+    id: pid,
+    title: autoTitle,
+    category: detected.kind === 'sentence' ? '📥 我的精选句' : '📥 我的投喂长文',
+    text: txt,
+    importedAt: now,
+    userFed: true,
+    aiResult: null
+  };
+  state.passages.unshift(np);
+  ui.activePassageId = pid;
+
+  if (aiStatus.online) {
+    aiStatus.busyMsg = 'AI 正在从你的文本中拆解核心难词、词根与语块…';
+    ctx.render();
+    try {
+      const aiRes = await ctx.apiPost('/api/ai/analyze', {
+        text: txt,
+        threshold: state.settings.difficultyThreshold || 'B2',
+        knownWords: state.knownWords || []
+      });
+      mergeAiPassageResult(np, aiRes);
+      if (state.settings.imagePolicy === 'top3_import') {
+        (aiRes.words || []).slice(0, 3).forEach(w => ctx.maybeAutoTriggerImage?.(w, 'import_top'));
+      }
+    } catch {
+      // Gracefully fall through to upgraded local morphology analyzer
+    } finally {
+      aiStatus.busyMsg = '';
+    }
+  }
+
+  const analysis = getPassageViewData(np);
+  const extractedWords = analysis.words || [];
+  const extractedChunks = analysis.chunks || [];
+  const extractedPatterns = analysis.patterns || [];
+
+  extractedWords.forEach(w => {
+    const wk = String(w.word || '').toLowerCase();
+    if (!wk) return;
+    state.wordsDb[wk] = { ...(state.wordsDb[wk] || {}), ...w, word: wk };
+    const existing = state.deckWords[wk];
+    state.deckWords[wk] = {
+      ...(existing || {}),
+      ...w,
+      word: wk,
+      reps: existing?.reps || 0,
+      stability: existing?.stability || 0.6,
+      difficulty: existing?.difficulty || 5.2,
+      ease: existing?.ease || 2.5,
+      lastReviewed: now,
+      nextReview: now,
+      lapses: existing?.lapses || 0,
+      userFed: true,
+      fedAt: now
+    };
+  });
+
+  extractedChunks.forEach(c => {
+    if (!c?.id) return;
+    if (!state.chunksDb.some(x => x.id === c.id)) state.chunksDb.unshift(c);
+    state.deckChunks[c.id] = {
+      ...(state.deckChunks[c.id] || {}),
+      ...c,
+      reps: state.deckChunks[c.id]?.reps || 0,
+      stability: state.deckChunks[c.id]?.stability || 0.8,
+      difficulty: 5.0,
+      ease: 2.5,
+      lastReviewed: now,
+      nextReview: now,
+      userFed: true,
+      fedAt: now
+    };
+  });
+
+  extractedPatterns.forEach(pt => {
+    if (pt?.id && !state.deckPatterns.some(x => x.id === pt.id)) {
+      state.deckPatterns.unshift({ ...pt, reps: 0, stability: 1.0, difficulty: 5.0, ease: 2.5, lastReviewed: now, nextReview: now });
+    }
+  });
+
+  const quotes = buildQuoteCardsFromPassage(np, state);
+  const deckWordsForThis = extractedWords.map(w => state.deckWords[w.word] || w);
+  const injected = buildReinforcementCardsForWords(
+    deckWordsForThis,
+    quotes,
+    [...deckWordsForThis, ...allWordsSnapshot],
+    np.title,
+    state,
+    ui
+  );
+
+  ui.feedDeck = [...injected, ...(ui.feedDeck || [])];
+  ui.feedActiveIdx = 0;
+  ui.feedScrollPending = 0;
+  ui.feedPassageId = pid;
+  ui.tab = 'today';
+  ui.importText = '';
+  ui.importTitle = '';
+  ctx.saveState();
+  ctx.playSound?.('correct');
+  ctx.showToast(
+    `✨ 已拆出 ${extractedWords.length} 个重点词${extractedChunks.length > 0 ? ` + ${extractedChunks.length} 组语块` : ''}，生成 ${injected.length} 张强化卡置顶开刷！`
+  );
+  ctx.render();
+  return true;
+}
+
 export function buildFeedBatch(ctx, { filter = null, passageId = null, append = false } = {}) {
   const { state, ui } = ctx;
   const activeFilter = filter || ui.feedFilter || 'all';
   const now = nowMs();
 
+  // Sort user-fed items first, then FSRS due & lowest-retention items!
   const deckWordList = Object.values(state.deckWords || {})
     .sort((a, b) => {
+      const fedDiff = (b.userFed ? 1 : 0) - (a.userFed ? 1 : 0);
+      if (fedDiff !== 0) return fedDiff;
+      if (a.userFed && b.userFed && (b.fedAt || 0) !== (a.fedAt || 0)) {
+        return (b.fedAt || 0) - (a.fedAt || 0);
+      }
       const dueDiff = (isDue(a, now) ? 0 : 1) - (isDue(b, now) ? 0 : 1);
       if (dueDiff !== 0) return dueDiff;
       return computeRetention(a, now) - computeRetention(b, now);
@@ -328,7 +721,25 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
 
   const batch = [];
 
-  if (activeFilter === 'passage') {
+  if (activeFilter === 'mine') {
+    const myWords = deckWordList.filter(w => w.userFed);
+    const myPassages = (state.passages || []).filter(p => p.userFed);
+    const myQuotes = myPassages.slice(0, 2).flatMap(p => buildQuoteCardsFromPassage(p, state));
+    if (myWords.length > 0 || myQuotes.length > 0) {
+      const cards = buildReinforcementCardsForWords(
+        myWords.slice(0, 5),
+        myQuotes.slice(0, 4),
+        allWords,
+        '我的投喂语料',
+        state,
+        ui
+      );
+      batch.push(...cards);
+    } else {
+      // Helpful gentle fallback card if user hasn't pasted anything yet
+      if (allWords[0]) batch.push({ uid: nextUid('word'), type: 'word', wordKey: allWords[0].word });
+    }
+  } else if (activeFilter === 'passage') {
     const pid = passageId || ui.feedPassageId || ui.activePassageId || state.passages?.[0]?.id;
     const passage = (state.passages || []).find(p => p.id === pid) || state.passages?.[0];
     if (passage) {
@@ -336,22 +747,8 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
       const analysis = getPassageViewData(passage);
       const quotes = buildQuoteCardsFromPassage(passage, state);
       const pWords = analysis.words || [];
-      const maxLen = Math.max(quotes.length, pWords.length);
-      for (let i = 0; i < maxLen; i++) {
-        if (quotes[i]) batch.push(quotes[i]);
-        if (pWords[i]) {
-          batch.push({ uid: nextUid('word'), type: 'word', wordKey: pWords[i].word, fromPassage: passage.title });
-          if (i === 1) {
-            const qz = buildTwoChoiceQuizCard(pWords[i], allWords);
-            if (qz) batch.push(qz);
-          }
-          if (i === 2) {
-            const mp = buildMorphemeCard(pWords[i]);
-            if (mp) batch.push(mp);
-          }
-        }
-      }
-      batch.push(buildMiniStoryCard(state, ui));
+      const cards = buildReinforcementCardsForWords(pWords, quotes, allWords, passage.title, state, ui);
+      batch.push(...cards);
     }
   } else if (activeFilter === 'challenge') {
     const pool = append ? shuffle(allWords) : allWords;
@@ -374,9 +771,12 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
       buildQuoteCardsFromPassage(p, state).slice(0, 3).forEach(q => batch.push(q));
     });
   } else {
-    // 'all': FSRS-orchestrated heterogeneous anti-forgetting feed!
+    // 'all': User-fed first + FSRS-orchestrated heterogeneous anti-forgetting feed!
     const words = append ? shuffle(allWords) : allWords;
-    const passage = (state.passages || []).find(p => p.id === ui.activePassageId) || state.passages?.[0];
+    const passage =
+      (state.passages || []).find(p => p.userFed) ||
+      (state.passages || []).find(p => p.id === ui.activePassageId) ||
+      state.passages?.[0];
     const quotes = buildQuoteCardsFromPassage(passage, state);
     const w0 = words[0];
     const w1 = words[1];
@@ -384,21 +784,21 @@ export function buildFeedBatch(ctx, { filter = null, passageId = null, append = 
     const w3 = words[3];
     const w4 = words[4];
 
-    if (w0) batch.push({ uid: nextUid('word'), type: 'word', wordKey: w0.word });
+    if (w0) batch.push({ uid: nextUid('word'), type: 'word', wordKey: w0.word, isUserFed: Boolean(w0.userFed) });
     if (quotes[0]) batch.push(quotes[0]);
     if (w1) {
       const qz = buildTwoChoiceQuizCard(w1, allWords);
       if (qz) batch.push(qz);
     }
-    if (w2) batch.push({ uid: nextUid('word'), type: 'word', wordKey: w2.word });
+    if (w2) batch.push({ uid: nextUid('word'), type: 'word', wordKey: w2.word, isUserFed: Boolean(w2.userFed) });
     if (w3) {
       const mp = buildMorphemeCard(w3);
       if (mp) batch.push(mp);
-      else batch.push({ uid: nextUid('word'), type: 'word', wordKey: w3.word });
+      else batch.push({ uid: nextUid('word'), type: 'word', wordKey: w3.word, isUserFed: Boolean(w3.userFed) });
     }
     if (quotes[1]) batch.push(quotes[1]);
     if (w4) {
-      batch.push({ uid: nextUid('word'), type: 'word', wordKey: w4.word });
+      batch.push({ uid: nextUid('word'), type: 'word', wordKey: w4.word, isUserFed: Boolean(w4.userFed) });
       const qz2 = buildTwoChoiceQuizCard(w4, allWords);
       if (qz2) batch.push(qz2);
     }
@@ -615,9 +1015,13 @@ function renderWordSlide(ctx, card, idx, total) {
   const imgBusy = Boolean(aiStatus.generatingImages?.[`word:${(w.word || '').toLowerCase()}`]);
   const sent = w.sourceSentence || w.examples?.[0]?.en || '';
 
+  const topBadge = (card.isUserFed || w.userFed)
+    ? `📥 我的投喂 · ${w.level || 'C1'}`
+    : `${stage.emoji} ${w.level || 'C1'}`;
+
   return `
     <section class="feed-slide feed-tone-word px-5 pt-3 pb-4" data-slide-idx="${idx}" data-card-uid="${esc(card.uid)}">
-      ${renderAmbientTopStrip(ctx, idx, total, `${stage.emoji} ${w.level || 'C1'}`)}
+      ${renderAmbientTopStrip(ctx, idx, total, topBadge)}
 
       <!-- Center Hero Stage -->
       <div class="flex-1 flex flex-col justify-center py-3 min-h-0 overflow-y-auto hide-scrollbar">
@@ -625,7 +1029,7 @@ function renderWordSlide(ctx, card, idx, total) {
           ${card.fromPassage ? `
             <div class="flex justify-center">
               <span class="px-3 py-1 rounded-full text-xs font-semibold bg-[var(--content)] text-[var(--muted-foreground)] truncate max-w-[280px]">
-                📰 ${esc(card.fromPassage)}
+                ${card.isUserFed ? '📥' : '📰'} ${esc(card.fromPassage)}
               </span>
             </div>
           ` : ''}
@@ -1207,11 +1611,65 @@ export function renderFeedFilterSheet(ctx) {
       <div class="grid grid-cols-2 gap-2.5 pt-1">
         <button type="button" data-action="open-import"
           class="btn-3d btn-3d-coral py-3 text-xs">
-          ${ICONS.plus}<span>粘贴文章变卡片流</span>
+          ${ICONS.plus}<span>粘贴内容进刷流</span>
         </button>
         <button type="button" data-action="open-speaking" data-mode="roleplay"
           class="btn-3d btn-3d-cobalt py-3 text-xs">
           ${ICONS.mic}<span>AI 口语情景实战</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+export function renderUniversalIngestSheet(ctx) {
+  const { ui, aiStatus } = ctx;
+  const currentText = ui.importText || '';
+  const detected = detectIngestKind(currentText);
+
+  return `
+    <div class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-extrabold m-0">投喂内容到你的刷流</h3>
+          <p class="text-xs text-[var(--muted-foreground)] m-0">${aiStatus.online ? `✨ ${esc(aiStatus.llmModel)} 自动提纯拆解` : '✨ 智能词素拆解引擎 · 即贴即刷'}</p>
+        </div>
+        <button type="button" data-action="close-sheet"
+          class="m-tap w-9 h-9 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="关闭">${ICONS.close}</button>
+      </div>
+
+      <!-- Live Smart Input-Type Detection Pill -->
+      <div id="ingest-kind-badge" class="px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 border"
+        style="background:color-mix(in srgb, var(--brand-emerald, #10B981) 10%, var(--card)); border-color:color-mix(in srgb, var(--brand-emerald, #10B981) 28%, var(--border)); color:var(--foreground);">
+        <span>${detected.emoji}</span>
+        <span class="truncate">${esc(detected.label)}</span>
+      </div>
+
+      <!-- Single Universal Textarea (Word / Phrase / Sentence / Long Article / URL) -->
+      <textarea id="m-imp-text" rows="5"
+        placeholder="直接粘贴任意英文单词、短语、句子、长文章，或文章链接（https://...）&#10;&#10;系统会自动过滤简单词，把需要记忆的重点词、语块与原句拆成卡片置顶加入你的刷流…"
+        class="w-full p-3.5 rounded-2xl border border-[var(--border)] bg-[var(--background)] text-sm leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">${esc(currentText)}</textarea>
+
+      <!-- Compact 1-Tap Try Pills -->
+      <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
+        <span class="text-xs text-[var(--muted-foreground)] shrink-0">试试：</span>
+        ${QUICK_INGEST_SAMPLES.map((s, idx) => `
+          <button type="button" data-action="fill-quick-ingest" data-idx="${idx}"
+            class="m-tap shrink-0 px-3 py-1.5 rounded-full bg-[var(--content)] text-xs font-semibold text-[var(--foreground)] whitespace-nowrap">
+            ${esc(s.label)}
+          </button>
+        `).join('')}
+      </div>
+
+      <!-- Bottom Thumb Dock: STRICTLY 2 Big One-Hand Buttons -->
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <button type="button" data-action="paste-clipboard"
+          class="btn-3d btn-3d-soft py-3.5 text-sm">
+          <span>📋 粘贴剪贴板</span>
+        </button>
+        <button type="button" data-action="submit-universal-feed"
+          class="btn-3d btn-3d-coral py-3.5 text-sm">
+          ${ICONS.sparkles}<span>拆解加入刷流</span>
         </button>
       </div>
     </div>
@@ -1553,6 +2011,49 @@ export function handleFeedAction(act, el, ctx) {
       st.showZh = !st.showZh;
       ctx.playSound?.('tap');
       ctx.render();
+      return true;
+    }
+
+    case 'fill-quick-ingest': {
+      const sample = QUICK_INGEST_SAMPLES[Number(el.dataset.idx)];
+      if (sample) {
+        ui.importText = sample.text;
+        ctx.playSound?.('tap');
+        ctx.render();
+      }
+      return true;
+    }
+
+    case 'paste-clipboard': {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        navigator.clipboard.readText()
+          .then(clip => {
+            const clean = String(clip || '').trim();
+            if (!clean) {
+              ctx.showToast('剪贴板暂无文字，可直接在输入框内长按粘贴');
+              return;
+            }
+            ui.importText = clean;
+            ctx.playSound?.('tap');
+            ctx.showToast('已粘贴剪贴板内容，轻点右侧开始拆解');
+            ctx.render();
+          })
+          .catch(() => {
+            ctx.showToast('请在上方输入框内长按粘贴英文内容');
+            document.getElementById('m-imp-text')?.focus();
+          });
+      } else {
+        ctx.showToast('请在上方输入框内长按粘贴英文内容');
+        document.getElementById('m-imp-text')?.focus();
+      }
+      return true;
+    }
+
+    case 'submit-universal-feed': {
+      const ta = document.getElementById('m-imp-text');
+      const val = ta ? ta.value : (ui.importText || '');
+      ui.importText = val;
+      ingestUserSourceToFeed(ctx, val);
       return true;
     }
 

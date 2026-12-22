@@ -2,6 +2,9 @@
 export {
   renderSwipeFeedTab as renderTodayTab,
   renderFeedFilterSheet,
+  renderUniversalIngestSheet,
+  detectIngestKind,
+  ingestUserSourceToFeed,
   buildFeedBatch,
   launchPassageSwipeFeed,
   bindFeedEvents,

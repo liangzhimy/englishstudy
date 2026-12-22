@@ -1,5 +1,5 @@
-const CACHE_NAME = 'lexiroot-v4-static';
-const API_CACHE_NAME = 'lexiroot-v4-api';
+const CACHE_NAME = 'lexiroot-v5-static';
+const API_CACHE_NAME = 'lexiroot-v5-api';
 const ACTIVE_CACHES = new Set([CACHE_NAME, API_CACHE_NAME]);
 
 const CORE_ASSETS = [

@@ -290,12 +290,100 @@ export function getCachedImage(kind, target) {
   return state.images[k] || null;
 }
 
+const LOCAL_PREFIXES = [
+  ['inter', '在…之间'], ['trans', '跨越'], ['super', '超越'], ['counter', '反对'],
+  ['circum', '环绕'], ['intro', '向内'], ['retro', '向后'], ['multi', '多'],
+  ['over', '过度'], ['under', '不足'], ['anti', '反对'], ['auto', '自动'],
+  ['semi', '半'], ['post', '之后'], ['pro', '向前'], ['pre', '预先'],
+  ['sub', '向下'], ['dis', '否定/分离'], ['mis', '错误'], ['non', '非'],
+  ['con', '共同'], ['com', '共同'], ['col', '共同'], ['per', '穿透'],
+  ['ex', '向外'], ['de', '向下/去除'], ['re', '再次/回'], ['un', '否定'],
+  ['in', '向内/非'], ['im', '向内/非'], ['en', '使…'], ['em', '使…']
+];
+
+const LOCAL_SUFFIXES = [
+  ['ization', '名词·化'], ['isation', '名词·化'], ['ational', '形容词'],
+  ['ability', '名词·能力'], ['ibility', '名词·能力'], ['tion', '名词'],
+  ['sion', '名词'], ['ment', '名词·结果'], ['ness', '名词·性质'],
+  ['ance', '名词'], ['ence', '名词'], ['ship', '名词·关系'],
+  ['ology', '学科'], ['ity', '名词·状态'], ['ism', '主义/现象'],
+  ['ist', '人/专家'], ['able', '可…的'], ['ible', '可…的'],
+  ['ous', '充满…的'], ['ive', '具有…性质'], ['ful', '充满'],
+  ['less', '无…的'], ['al', '形容词'], ['ic', '形容词'],
+  ['ize', '使…化'], ['ise', '使…化'], ['ate', '动词/形容词'],
+  ['ify', '使成为'], ['ly', '副词']
+];
+
+export function parseLocalMorphemes(word) {
+  const clean = normalizeWord(word);
+  if (!clean) return { parts: [], formula: '' };
+  let stem = clean;
+  const parts = [];
+
+  for (const [pre, meaning] of LOCAL_PREFIXES) {
+    if (stem.startsWith(pre) && stem.length - pre.length >= 4) {
+      parts.push({ t: `${pre}-`, m: meaning, role: 'prefix' });
+      stem = stem.slice(pre.length);
+      break;
+    }
+  }
+
+  let suffixPart = null;
+  for (const [suf, meaning] of LOCAL_SUFFIXES) {
+    if (stem.endsWith(suf) && stem.length - suf.length >= 3) {
+      suffixPart = { t: `-${suf}`, m: meaning, role: 'suffix' };
+      stem = stem.slice(0, stem.length - suf.length);
+      break;
+    }
+  }
+
+  parts.push({ t: stem, m: '核心词干', role: 'root', root: true });
+  if (suffixPart) parts.push(suffixPart);
+
+  const formula = parts.length > 1
+    ? parts.map(p => `${p.t} (${p.m})`).join(' + ')
+    : `${clean} · 核心高频词`;
+
+  return { parts, formula };
+}
+
+export function buildSynthesizedWord(rawWord, sourceSentence = '') {
+  const clean = normalizeWord(rawWord);
+  if (!clean) return null;
+  const existing = state.deckWords[clean] || state.wordsDb[clean];
+  if (existing) {
+    return sourceSentence && !existing.sourceSentence
+      ? { ...existing, sourceSentence }
+      : { ...existing };
+  }
+  const { parts, formula } = parseLocalMorphemes(clean);
+  const guessedLevel = clean.length >= 10 ? 'C1' : clean.length >= 8 ? 'B2' : 'B2';
+  return {
+    word: clean,
+    ipa: '',
+    pos: '',
+    level: guessedLevel,
+    rootId: parts.find(p => p.root)?.t || clean.slice(0, 4),
+    parts,
+    formula,
+    zh: '来自你的投喂语料（连接 AI 可补全深度精析）',
+    en: sourceSentence ? 'Captured directly from your pasted reading context.' : 'Added directly from your custom study feed.',
+    usage: '',
+    sourceSentence,
+    examples: sourceSentence ? [{ en: sourceSentence, zh: '' }] : [],
+    synonyms: [],
+    antonyms: []
+  };
+}
+
 export function localAnalyzePassage(text) {
   const cleaned = (text || '').replace(/\s+/g, ' ').trim();
   const sentences = cleaned ? (cleaned.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [cleaned]).map(s => s.trim()).filter(Boolean) : [];
   const knownSet = new Set(state.knownWords.map(w => w.toLowerCase()));
   const wordsMap = new Map(), chunksMap = new Map(), analyzed = [];
+  const candidateCounts = new Map();
 
+  // Pass 1: Match known dictionary words, chunks, and score unknown advanced words
   sentences.forEach((sent, idx) => {
     const sWords = [], sChunks = [];
     state.chunksDb.forEach(ch => {
@@ -312,14 +400,48 @@ export function localAnalyzePassage(text) {
     tokens.forEach(tok => {
       const clean = normalizeWord(tok);
       if (!clean || clean.length < 4 || BASIC_STOP_WORDS.has(clean) || knownSet.has(clean)) return;
-      const entry = state.wordsDb[clean] || state.wordsDb[clean.replace(/s$/, '')] || state.wordsDb[clean.replace(/ed$/, '')];
+      const entry =
+        state.wordsDb[clean] ||
+        state.deckWords[clean] ||
+        state.wordsDb[clean.replace(/s$/, '')] ||
+        state.wordsDb[clean.replace(/es$/, '')] ||
+        state.wordsDb[clean.replace(/ed$/, '')] ||
+        state.wordsDb[clean.replace(/ing$/, '')];
       if (entry) {
-        sWords.push({ token: tok, key: entry.word });
+        if (!sWords.some(x => x.key === entry.word)) sWords.push({ token: tok, key: entry.word });
         if (!wordsMap.has(entry.word)) wordsMap.set(entry.word, { ...entry, sourceSentence: sent });
+      } else if (clean.length >= 7) {
+        const { parts } = parseLocalMorphemes(clean);
+        const score = clean.length + (parts.length >= 2 ? 4 : 0) + (parts.length >= 3 ? 3 : 0);
+        const prev = candidateCounts.get(clean);
+        if (!prev || score > prev.score) {
+          candidateCounts.set(clean, { word: clean, token: tok, sentIdx: idx, sent, score });
+        }
       }
     });
     analyzed.push({ idx, text: sent, words: sWords, chunks: sChunks, isLowValue: sWords.length === 0 && sChunks.length === 0 });
   });
+
+  // Pass 2: If fewer than 6 rich words matched built-in DB, automatically promote top morphological words from the user's text!
+  if (wordsMap.size < 6 && candidateCounts.size > 0) {
+    const needed = Math.max(0, 6 - wordsMap.size);
+    const promoted = Array.from(candidateCounts.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, needed);
+    promoted.forEach(cand => {
+      const synth = buildSynthesizedWord(cand.word, cand.sent);
+      if (!synth) return;
+      wordsMap.set(synth.word, synth);
+      const sentObj = analyzed[cand.sentIdx];
+      if (sentObj) {
+        if (!sentObj.words.some(x => x.key === synth.word)) {
+          sentObj.words.push({ token: cand.token, key: synth.word });
+        }
+        sentObj.isLowValue = false;
+      }
+    });
+  }
+
   return { sentences: analyzed, words: Array.from(wordsMap.values()), chunks: Array.from(chunksMap.values()), patterns: [] };
 }
 

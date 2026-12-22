@@ -16,7 +16,8 @@ import {
 import { applyTheme, renderMorphemes, renderBottomSheetFrame, renderBusyOverlay } from './features/ui-kit.js';
 import { playSound, launchConfetti, renderOnboarding, handleOnboardingAction } from './features/mascot-delight.js';
 import {
-  renderTodayTab, renderFeedFilterSheet, launchPassageSwipeFeed,
+  renderTodayTab, renderFeedFilterSheet, renderUniversalIngestSheet,
+  detectIngestKind, ingestUserSourceToFeed, launchPassageSwipeFeed,
   bindFeedEvents, handleFeedAction, stopFeedAudio
 } from './features/today-view.js';
 import { renderReadTab, renderReaderToolsSheet, bindReaderEvents, handleReaderAction, stopShadowing } from './features/reader-view.js';
@@ -228,45 +229,7 @@ function renderBottomSheet() {
       </div>
     `;
   } else if (ui.sheet.type === 'import') {
-    const im = ui.importMode || 'text';
-    content = `
-      <div class="space-y-3.5">
-        <div class="flex items-center justify-between">
-          <div>
-            <h3 class="text-base font-bold m-0">AI 资料精读导入</h3>
-            <p class="text-xs text-[var(--muted-foreground)] m-0">${aiStatus.online ? `已连接 ${aiStatus.llmModel}` : '离线词根模式'}</p>
-          </div>
-          <button type="button" data-action="close-sheet" class="w-8 h-8 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]">${ICONS.close}</button>
-        </div>
-        <div class="ios-seg grid-cols-2">
-          <button type="button" class="ios-seg-btn" data-action="set-import-mode" data-mode="text" data-active="${im === 'text'}">粘贴文本</button>
-          <button type="button" class="ios-seg-btn" data-action="set-import-mode" data-mode="url" data-active="${im === 'url'}">网页链接提取</button>
-        </div>
-        ${im === 'url' ? `
-          <div class="space-y-2.5">
-            <input id="m-imp-url" type="url" value="${esc(ui.importUrl)}" placeholder="输入外刊/博客英文文章 URL（https://...）"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs" />
-            <button type="button" data-action="fetch-import-url"
-              class="m-tap w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center justify-center gap-1.5">
-              ${ICONS.link}<span>抓取英文正文并 AI 精析</span>
-            </button>
-          </div>
-        ` : `
-          <input id="m-imp-title" type="text" value="${esc(ui.importTitle)}" placeholder="资料标题（选填）"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs" />
-          <textarea id="m-imp-text" rows="5" placeholder="粘贴任意英文文章、新闻、论文或电影台词，AI 自动过滤基础词并提取词根与 Chunk…"
-            class="w-full p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-sm leading-relaxed">${esc(ui.importText)}</textarea>
-          <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
-            <span class="text-xs text-[var(--muted-foreground)] shrink-0">范文：</span>
-            ${SAMPLE_PASSAGES.map((sp, i) => `<button type="button" data-action="fill-sample" data-idx="${i}" class="px-2.5 py-1 rounded-full bg-[var(--content)] text-xs font-medium whitespace-nowrap">${esc(sp.category.split('·')[0].trim())}</button>`).join('')}
-          </div>
-          <button type="button" data-action="submit-import"
-            class="m-tap w-full py-3.5 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold inline-flex items-center justify-center gap-1.5">
-            ${ICONS.spark}<span>${aiStatus.online ? 'AI 深度提纯并进入精读' : '智能解析并进入精读'}</span>
-          </button>
-        `}
-      </div>
-    `;
+    content = renderUniversalIngestSheet(ctx);
   } else if (ui.sheet.type === 'settings') {
     const st = ui.settingsTab;
     const pol = state.settings.imagePolicy || 'pain_point';
@@ -409,18 +372,30 @@ function renderApp() {
     <div class="mobile-shell ${isFeedTab ? 'is-feed-shell' : ''}">
       <main class="flex-1 ${isFeedTab ? 'feed-main' : 'pb-24'}">${viewHtml}</main>
 
-      <nav class="app-tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 border-t border-[var(--border)] px-3 pt-1.5 pb-2 grid grid-cols-3" aria-label="主导航">
-        ${tabs.map(t => {
-          const act = ui.tab === t.id;
-          return `
-            <button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}"
-              class="m-tap relative flex flex-col items-center justify-center min-h-[44px] py-1 gap-0.5 text-xs ${act ? 'font-extrabold' : 'text-[var(--muted-foreground)] font-semibold'}"
-              style="${act ? 'color:var(--primary);' : ''}">
-              <span class="relative">${t.icon}${t.badge > 0 && !act ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs leading-4 text-center font-bold">${t.badge}</span>` : ''}</span>
-              <span class="inline-flex items-center gap-0.5">${t.label}${act ? '<span class="opacity-70">▾</span>' : ''}</span>
+      <nav class="app-tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 border-t border-[var(--border)] px-3 pt-1.5 pb-2 grid grid-cols-4 items-center" aria-label="主导航">
+        ${(() => {
+          const renderNavTab = (t) => {
+            const act = ui.tab === t.id;
+            return `
+              <button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}"
+                class="m-tap relative flex flex-col items-center justify-center min-h-[44px] py-1 gap-0.5 text-xs ${act ? 'font-extrabold' : 'text-[var(--muted-foreground)] font-semibold'}"
+                style="${act ? 'color:var(--primary);' : ''}">
+                <span class="relative">${t.icon}${t.badge > 0 && !act ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs leading-4 text-center font-bold">${t.badge}</span>` : ''}</span>
+                <span class="inline-flex items-center gap-0.5">${t.label}${act ? '<span class="opacity-70">▾</span>' : ''}</span>
+              </button>
+            `;
+          };
+          const ingestBtn = `
+            <button type="button" data-action="open-import" aria-label="投喂内容到刷流"
+              class="m-tap flex flex-col items-center justify-center min-h-[44px] py-1">
+              <span class="w-12 h-9 rounded-2xl flex items-center justify-center shadow-sm"
+                style="background:var(--primary); color:var(--primary-foreground);">
+                ${ICONS.plus}
+              </span>
             </button>
           `;
-        }).join('')}
+          return `${renderNavTab(tabs[0])}${ingestBtn}${renderNavTab(tabs[1])}${renderNavTab(tabs[2])}`;
+        })()}
       </nav>
     </div>
 
@@ -439,7 +414,14 @@ function render() {
 function bindInputs() {
   document.getElementById('m-chunk-cloze')?.addEventListener('change', e => { ui.chunkCloze = e.target.checked; render(); });
   document.getElementById('m-imp-title')?.addEventListener('input', e => { ui.importTitle = e.target.value; });
-  document.getElementById('m-imp-text')?.addEventListener('input', e => { ui.importText = e.target.value; });
+  document.getElementById('m-imp-text')?.addEventListener('input', e => {
+    ui.importText = e.target.value;
+    const badge = document.getElementById('ingest-kind-badge');
+    if (badge) {
+      const detected = detectIngestKind(ui.importText);
+      badge.innerHTML = `<span>${detected.emoji}</span><span class="truncate">${esc(detected.label)}</span>`;
+    }
+  });
   document.getElementById('m-imp-url')?.addEventListener('input', e => { ui.importUrl = e.target.value; });
 
   if (ui.speakingOpen) bindSpeakingEvents(ctx);
@@ -599,36 +581,11 @@ document.addEventListener('click', async (e) => {
     }
     case 'fill-sample': { const sp = SAMPLE_PASSAGES[Number(el.dataset.idx)]; if (sp) { ui.importTitle = sp.title; ui.importText = sp.text; render(); } break; }
     case 'submit-import': {
-      const txt = (ui.importText || '').trim();
-      if (txt.length < 12) { showToast('请先粘贴英文内容'); break; }
-      const id = 'p_' + Date.now();
-      const np = { id, title: (ui.importTitle || '').trim() || 'AI 精读资料', category: '自定义导入', text: txt, importedAt: Date.now(), aiResult: null };
-      state.passages.unshift(np); saveState();
-      ui.activePassageId = id; ui.sheet = null; ui.importTitle = ''; ui.importText = ''; ui.tab = 'read';
-      render();
-      runAiPassageAnalysis(np);
+      await ingestUserSourceToFeed(ctx, ui.importText || '');
       break;
     }
     case 'fetch-import-url': {
-      const url = (ui.importUrl || '').trim();
-      if (!/^https?:\/\//i.test(url)) { showToast('请输入有效的 http(s) 文章链接'); break; }
-      ui.sheet = null;
-      aiStatus.busyMsg = '正在抓取网页英文正文…';
-      render();
-      try {
-        const res = await ctx.apiPost('/api/ai/fetch-url', { url });
-        const id = 'p_' + Date.now();
-        const np = { id, title: res.title || '网页文章精读', category: '网页导入', text: res.text, importedAt: Date.now(), aiResult: null };
-        state.passages.unshift(np); saveState();
-        ui.activePassageId = id; ui.importUrl = ''; ui.tab = 'read';
-        aiStatus.busyMsg = '';
-        render();
-        runAiPassageAnalysis(np);
-      } catch (err) {
-        aiStatus.busyMsg = '';
-        showToast(`抓取失败：${err.message}`);
-        render();
-      }
+      await ingestUserSourceToFeed(ctx, ui.importUrl || ui.importText || '');
       break;
     }
     case 'set-set-tab': ui.settingsTab = el.dataset.tab; render(); break;
