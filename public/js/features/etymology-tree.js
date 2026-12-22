@@ -1,7 +1,8 @@
-// Botanical Etymology Growth Tree & Rainbow Flip Chunk Cards View (WT-2 v3)
+// Botanical Etymology Growth Tree & Unified Knowledge Garden Tab ("树" — Iceberg Architecture)
 import { ICONS } from '../core/icons.js';
 import { esc, getWordsForRoot, getCachedImage, normalizeWord } from '../core/store.js';
 import { computeRetention } from '../core/srs-fsrs.js';
+import { renderCurveTab } from './curve-view.js';
 
 const DEFAULT_CHUNK_REGISTERS = ['全部', '学术写作', '深度阅读', '商务职场'];
 
@@ -756,7 +757,7 @@ function renderRootsSubView(ctx) {
             <div class="flex items-center gap-2 flex-wrap">
               <h2 class="text-lg font-extrabold font-mono m-0">${esc(cur.root)}</h2>
               <span class="px-2.5 py-0.5 rounded-full text-xs font-bold"
-                style="background:color-mix(in srgb, #10B981 14%, var(--card)); color:#059669;">
+                style="background:color-mix(in srgb, var(--brand-emerald, #10B981) 16%, var(--card)); color:var(--brand-emerald, #10B981);">
                 ${esc(cur.meaning)}
               </span>
             </div>
@@ -1137,17 +1138,107 @@ function renderChunksSubView(ctx) {
   `;
 }
 
-export function renderTreeTab(ctx) {
+const GARDEN_VIEWS = [
+  { id: 'roots', emoji: '🌿', title: '词根生长树', desc: '彩色词源主干、生长阶段与词根意象母图' },
+  { id: 'chunks', emoji: '🌈', title: 'Chunk 语块库', desc: '外刊地道短语翻面自测、同义升级与 AI 联想' },
+  { id: 'curve', emoji: '📈', title: '记忆曲线与热力图', desc: 'FSRS 多维遗忘曲线、14 天负载预测与词条账本' },
+  { id: 'gallery', emoji: '🖼️', title: 'AI 助记图杂志墙', desc: '所有痛点视觉助记插画与全屏赏析' },
+  { id: 'output', emoji: '✍️', title: 'AI 微写作工坊', desc: '用目标难词造句，外刊级精批并奖励稳定度 +45%' }
+];
+
+export function renderGardenSwitcherSheet(ctx) {
   const { ui } = ctx;
-  const sub = ui.treeSub === 'chunks' ? 'chunks' : 'roots';
+  const activeKey = ui.gardenSub === 'curve'
+    ? (ui.curveSub === 'gallery' ? 'gallery' : ui.curveSub === 'output' ? 'output' : 'curve')
+    : (ui.treeSub === 'chunks' ? 'chunks' : 'roots');
 
   return `
-    <div class="anim-page px-4 pt-1 pb-6 space-y-3.5">
-      <div class="ios-seg grid-cols-2">
-        <button type="button" class="ios-seg-btn" data-action="set-tree-sub" data-sub="roots" data-active="${sub === 'roots'}">🌿 词根生长树</button>
-        <button type="button" class="ios-seg-btn" data-action="set-tree-sub" data-sub="chunks" data-active="${sub === 'chunks'}">🌈 Chunk 语块</button>
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold m-0">知识花园视图</h3>
+          <p class="text-xs text-[var(--muted-foreground)] m-0">你的词根森林、记忆曲线与进阶输出全在这里</p>
+        </div>
+        <button type="button" data-action="close-sheet" class="m-tap w-9 h-9 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="关闭">${ICONS.close}</button>
       </div>
-      ${sub === 'roots' ? renderRootsSubView(ctx) : renderChunksSubView(ctx)}
+
+      <div class="space-y-2">
+        ${GARDEN_VIEWS.map(v => {
+          const active = activeKey === v.id;
+          return `
+            <button type="button" data-action="set-garden-view" data-view="${v.id}"
+              class="m-tap w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3"
+              style="${active
+                ? 'border-color:var(--primary); background:color-mix(in srgb, var(--primary) 10%, var(--card));'
+                : 'border-color:var(--border); background:var(--card);'}">
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-[var(--foreground)]">${v.emoji} ${v.title}</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${v.desc}</div>
+              </div>
+              ${active ? `<span class="font-bold shrink-0" style="color:var(--primary);">✓</span>` : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" data-action="open-speaking" data-mode="roleplay" class="btn-3d btn-3d-cobalt py-3 text-xs">
+          ${ICONS.mic}<span>AI 口语实战</span>
+        </button>
+        <button type="button" data-action="open-story-radio" class="btn-3d btn-3d-emerald py-3 text-xs">
+          ${ICONS.headphones}<span>90秒磨耳朵</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+export function renderTreeTab(ctx) {
+  const { state, ui } = ctx;
+  const isCurveMode = ui.gardenSub === 'curve';
+  const activeKey = isCurveMode
+    ? (ui.curveSub === 'gallery' ? 'gallery' : ui.curveSub === 'output' ? 'output' : 'curve')
+    : (ui.treeSub === 'chunks' ? 'chunks' : 'roots');
+  const currentMeta = GARDEN_VIEWS.find(v => v.id === activeKey) || GARDEN_VIEWS[0];
+  const wordCount = Object.keys(state.deckWords || {}).length;
+  const chunkCount = Object.keys(state.deckChunks || {}).length;
+
+  let bodyHtml = '';
+  if (isCurveMode) {
+    bodyHtml = renderCurveTab(ctx);
+  } else {
+    bodyHtml = `
+      <div class="px-4 space-y-3.5">
+        ${ui.treeSub === 'chunks' ? renderChunksSubView(ctx) : renderRootsSubView(ctx)}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="anim-page pt-3 pb-40 space-y-3.5">
+      <!-- Quiet Top Title (Zero Top Buttons) -->
+      <div class="px-4 flex items-center justify-between gap-2">
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight m-0 text-[var(--foreground)]">${currentMeta.emoji} ${currentMeta.title}</h1>
+          <p class="text-xs text-[var(--muted-foreground)] m-0 mt-0.5">已沉淀 ${wordCount} 词根词 · ${chunkCount} 地道语块</p>
+        </div>
+      </div>
+
+      ${bodyHtml}
+    </div>
+
+    <!-- Bottom Thumb Dock: STRICTLY 2 Primary Buttons -->
+    <div class="bottom-thumb-dock fixed bottom-[64px] left-1/2 -translate-x-1/2 w-full max-w-[430px] px-4 py-2.5 z-20">
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" data-action="open-garden-switcher"
+          class="btn-3d btn-3d-emerald py-3.5 text-sm">
+          <span>${currentMeta.emoji} ${currentMeta.title.slice(0, 4)} ▾</span>
+        </button>
+        <button type="button" data-action="open-settings"
+          class="btn-3d btn-3d-soft py-3.5 text-sm">
+          ${ICONS.settings}<span>偏好与同步</span>
+        </button>
+      </div>
     </div>
   `;
 }
@@ -1219,8 +1310,28 @@ export function bindTreeEvents(ctx) {
 
 export function handleTreeAction(act, el, ctx) {
   switch (act) {
+    case 'open-garden-switcher':
+      ctx.playSound?.('tap');
+      ctx.ui.sheet = { type: 'garden-switcher' };
+      ctx.render();
+      return true;
+    case 'set-garden-view': {
+      const view = el.dataset.view || 'roots';
+      ctx.playSound?.('tap');
+      if (view === 'roots' || view === 'chunks') {
+        ctx.ui.gardenSub = 'roots';
+        ctx.ui.treeSub = view;
+      } else {
+        ctx.ui.gardenSub = 'curve';
+        ctx.ui.curveSub = view === 'gallery' ? 'gallery' : view === 'output' ? 'output' : 'chart';
+      }
+      ctx.ui.sheet = null;
+      ctx.render();
+      return true;
+    }
     case 'set-tree-sub':
       ctx.playSound?.('tap');
+      ctx.ui.gardenSub = 'roots';
       ctx.ui.treeSub = el.dataset.sub === 'chunks' ? 'chunks' : 'roots';
       ctx.render();
       return true;

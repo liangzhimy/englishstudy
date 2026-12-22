@@ -1236,7 +1236,7 @@ export function renderStudyScreen(ctx) {
         ${ui.fcFlipped ? `
           <div class="flex items-center justify-between px-1 text-xs text-[var(--muted-foreground)]">
             <span style="color:var(--chart-4)">← 左滑忘记</span>
-            <span>按键 1-4 · R 朗读</span>
+            <span>单手轻滑或点选评分</span>
             <span style="color:var(--chart-2)">右滑记得 →</span>
           </div>
           <div class="grid grid-cols-4 gap-2 anim-page">
@@ -1260,9 +1260,8 @@ export function renderStudyScreen(ctx) {
         ` : `
           <button type="button" data-action="flip-study"
             class="btn-3d-primary m-tap w-full py-4 text-sm font-bold shadow-sm">
-            轻点 3D 翻转查看答案
+            轻点翻转查看答案
           </button>
-          <div class="text-center text-xs text-[var(--muted-foreground)]">空格键翻面 · R 键重听发音</div>
         `}
       </div>
     </div>

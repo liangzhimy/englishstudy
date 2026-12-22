@@ -931,23 +931,144 @@ function buildSentenceBlocks(passage, sentences, state, fontStyle, translationDa
   return blocks.join('');
 }
 
+export function renderReaderToolsSheet(ctx) {
+  const { state, aiStatus } = ctx;
+  const model = getReaderModel(state);
+  const { passage, lowCount } = model;
+  const fontKey = getFontSizeKey(state);
+  const threshold = getThreshold(state);
+  const rate = getVoiceRate(state);
+  const accent = getVoiceAccent(state);
+
+  return `
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold m-0">精读工具与语料切换</h3>
+          <p class="text-xs text-[var(--muted-foreground)] m-0">排版、双语精译、语速与 AI 提纯全在这里</p>
+        </div>
+        <button type="button" data-action="close-sheet" class="m-tap w-9 h-9 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="关闭">${ICONS.close}</button>
+      </div>
+
+      <!-- Article Switcher + Quick Import -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-[var(--muted-foreground)]">切换精读文章（${state.passages.length}）</span>
+          <button type="button" data-action="open-import" class="font-bold" style="color:var(--primary);">+ 粘贴 / 网页导入</button>
+        </div>
+        <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar py-0.5">
+          ${state.passages.map(p => {
+            const active = passage && p.id === passage.id;
+            return `
+              <button type="button" data-action="open-passage" data-id="${esc(p.id)}"
+                class="m-tap shrink-0 max-w-[210px] px-3.5 py-2 rounded-2xl text-xs font-bold border truncate"
+                style="${active
+                  ? 'background:var(--primary); color:var(--primary-foreground); border-color:var(--primary);'
+                  : 'background:var(--card); color:var(--foreground); border-color:var(--border);'}">
+                ${p.aiResult ? '✨ ' : ''}${esc(p.title)}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- Typography & Difficulty Threshold -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">字号</div>
+          <div class="ios-seg grid-cols-3" role="group" aria-label="字号切换">
+            ${[{ id: 'sm', label: 'A-' }, { id: 'md', label: 'A' }, { id: 'lg', label: 'A+' }].map(f => `
+              <button type="button" data-action="reader-font" data-size="${f.id}"
+                class="ios-seg-btn !py-1.5 !px-2 text-xs" data-active="${fontKey === f.id}">${f.label}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">难词门槛</div>
+          <div class="ios-seg grid-cols-3" role="group" aria-label="难词门槛">
+            ${[{ id: 'B1', label: 'B1+' }, { id: 'B2', label: 'B2+' }, { id: 'C1', label: 'C1' }].map(lv => `
+              <button type="button" data-action="reader-threshold" data-level="${lv.id}"
+                class="ios-seg-btn !py-1.5 !px-2 text-xs" data-active="${threshold === lv.id}">${lv.label}</button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Core Reader Toggles -->
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-action="reader-toggle-bilingual"
+          class="m-tap px-3 py-2.5 rounded-2xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border"
+          style="${ui.readerBilingual
+            ? `background:rgba(37,99,235,0.12); border-color:${PALETTE.cobalt}; color:${PALETTE.cobalt};`
+            : 'background:var(--content); border-color:var(--border); color:var(--foreground);'}">
+          ${ui.readerTranslating ? ICONS.loader : ICONS.translate}
+          <span>${ui.readerBilingual ? '双语精译：开' : '双语逐句精译'}</span>
+        </button>
+
+        <button type="button" data-action="reader-toggle-low"
+          class="m-tap px-3 py-2.5 rounded-2xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border"
+          style="${ui.readerHideLow && lowCount > 0
+            ? 'background:color-mix(in srgb, var(--primary) 12%, var(--card)); border-color:var(--primary); color:var(--primary);'
+            : 'background:var(--content); border-color:var(--border); color:var(--foreground);'}">
+          ${ICONS.eyeOff}
+          <span>${lowCount > 0 ? (ui.readerHideLow ? `已折叠 ${lowCount} 水句` : `折叠 ${lowCount} 水句`) : '全篇无水句'}</span>
+        </button>
+      </div>
+
+      <!-- Audio Controls: Speed, Accent, Loop, Prev/Next/Reset -->
+      <div class="m-soft p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="font-bold text-[var(--foreground)]">跟读音频微调</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-action="shadow-rate" class="m-tap px-2.5 py-1 rounded-xl bg-[var(--card)] border border-[var(--border)] font-mono font-bold">${rate.toFixed(rate === 0.75 ? 2 : 1)}x</button>
+            <button type="button" data-action="shadow-accent" class="m-tap px-2.5 py-1 rounded-xl bg-[var(--card)] border border-[var(--border)] font-bold">${accent === 'en-GB' ? 'UK' : 'US'}</button>
+            <button type="button" data-action="shadow-loop" class="m-tap px-2.5 py-1 rounded-xl border font-bold"
+              style="${ui.shadowingLoop ? `background:rgba(37,99,235,0.14); border-color:${PALETTE.cobalt}; color:${PALETTE.cobalt};` : 'background:var(--card); border-color:var(--border); color:var(--muted-foreground);'}">
+              ${ui.shadowingLoop ? '循环:开' : '循环'}
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-action="shadow-prev" class="m-tap py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-bold inline-flex items-center justify-center gap-1">${ICONS.chevLeft}<span>上一句</span></button>
+          <button type="button" data-action="shadow-next" class="m-tap py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-bold inline-flex items-center justify-center gap-1"><span>下一句</span>${ICONS.chevRight}</button>
+          <button type="button" data-action="shadow-stop" class="m-tap py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--muted-foreground)]">重置进度</button>
+        </div>
+      </div>
+
+      <!-- Deep AI Actions -->
+      <div class="grid grid-cols-2 gap-2.5">
+        ${passage ? `
+          <button type="button" data-action="reanalyze-ai" data-id="${esc(passage.id)}"
+            class="btn-3d btn-3d-emerald py-3 text-xs">
+            ${aiStatus?.busyMsg ? ICONS.loader : ICONS.spark}<span>AI 深度提纯</span>
+          </button>
+        ` : ''}
+        <button type="button" data-action="open-import"
+          class="btn-3d btn-3d-coral py-3 text-xs">
+          ${ICONS.plus}<span>导入新英文文章</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 export function renderReadTab(ctx) {
   const { state, aiStatus } = ctx;
   const model = getReaderModel(state);
-  const { passage, analysis, filteredWords, lowCount, playable, patterns, wordCount } = model;
+  const { passage, analysis, filteredWords, playable, patterns, wordCount } = model;
 
   if (!passage || !analysis) {
     return `
-      <div class="anim-page px-4 pt-4 pb-24">
-        <div class="m-card p-6 text-center space-y-3">
-          <div class="w-12 h-12 rounded-2xl bg-[var(--content)] mx-auto flex items-center justify-center" style="color:var(--primary)">${ICONS.bookOpen}</div>
-          <h2 class="text-base font-bold m-0">还没有精读材料</h2>
-          <p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed">粘贴任意外刊、论文或网页链接，AI 自动提纯难词、词根树与地道 Chunk。</p>
-          <button type="button" data-action="open-import"
-            class="m-tap w-full min-h-[46px] py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center justify-center gap-1.5">
-            ${ICONS.plus}<span>导入第一篇精读文章</span>
-          </button>
+      <div class="anim-page min-h-[78dvh] px-5 flex flex-col justify-between py-6">
+        <div class="my-auto text-center space-y-3">
+          <div class="w-14 h-14 rounded-3xl bg-[var(--content)] mx-auto flex items-center justify-center" style="color:var(--primary)">${ICONS.bookOpen}</div>
+          <h2 class="text-xl font-extrabold m-0">还没有精读材料</h2>
+          <p class="text-xs text-[var(--muted-foreground)] m-0 leading-relaxed max-w-[260px] mx-auto">粘贴任意外刊、论文或网页链接，AI 自动提纯难词与语块，一键切成卡片去刷。</p>
         </div>
+        <button type="button" data-action="open-import"
+          class="btn-3d btn-3d-coral w-full py-4 text-sm">
+          ${ICONS.plus}<span>导入第一篇精读文章</span>
+        </button>
       </div>
     `;
   }
@@ -955,270 +1076,66 @@ export function renderReadTab(ctx) {
   const fontKey = getFontSizeKey(state);
   const fontStyle = FONT_STYLES[fontKey];
   const threshold = getThreshold(state);
-  const rate = getVoiceRate(state);
-  const accent = getVoiceAccent(state);
   const readMins = Math.max(1, Math.round(wordCount / 160));
   const translationData = state.passageTranslations?.[passage.id] || null;
-
-  // Shadowing progress calculation
   const curPlayPos = playable.findIndex(s => s.idx === ui.shadowingIdx);
   const totalPlayable = playable.length;
-  const progressPct = curPlayPos >= 0 && totalPlayable > 0
-    ? Math.round(((curPlayPos + 1) / totalPlayable) * 100)
-    : 0;
-  const statusLabel = ui.micActiveIdx >= 0
-    ? `麦克风跟读第 ${ui.micActiveIdx + 1} 句`
-    : ui.shadowingActive
-      ? (ui.shadowingLoop ? '单句循环跟读中' : '逐句跟读播放中')
-      : (curPlayPos >= 0 ? '已暂停 · 点击继续' : '逐句跟读与跟读打分');
-  const posText = curPlayPos >= 0 ? `${curPlayPos + 1} / ${totalPlayable}` : `共 ${totalPlayable} 句`;
 
-  // Commit CTA metrics (aligned with app.js commit-passage)
   const newWordsCount = analysis.words.filter(w => !state.deckWords[w.word]).length;
   const newChunksCount = analysis.chunks.filter(c => !state.deckChunks[c.id]).length;
-  const ctaText = newWordsCount > 0
-    ? `一键入库 ${newWordsCount} 难词并制卡${newChunksCount > 0 ? ` (+${newChunksCount} 语块)` : ''}`
-    : newChunksCount > 0
-      ? `一键入库 ${newChunksCount} 地道语块并制卡`
-      : `本篇 ${analysis.words.length} 难词已入库 · 立即复习`;
+  const sliceCtaText = (newWordsCount + newChunksCount) > 0
+    ? `切片去刷 (+${newWordsCount + newChunksCount})`
+    : `切成卡片去刷`;
 
   return `
-    <div class="anim-page px-4 pt-1 pb-28 space-y-3.5">
+    <div class="anim-page px-4 pt-3 pb-40 space-y-4">
 
-      <!-- 1. Horizontal Swipeable Article Switcher Strip + Quick Import -->
-      <div class="flex items-center gap-2">
-        <div id="reader-article-strip" class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto hide-scrollbar py-0.5">
-          ${state.passages.map(p => {
-            const active = p.id === passage.id;
-            const hasAi = Boolean(p.aiResult);
-            return `
-              <button type="button" data-action="open-passage" data-id="${esc(p.id)}" data-active-pill="${active}"
-                class="m-tap shrink-0 max-w-[205px] min-h-[40px] px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all border"
-                style="${active
-                  ? 'background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); box-shadow:0 3px 10px color-mix(in srgb, var(--primary) 28%, transparent);'
-                  : 'background:var(--card); color:var(--foreground); border-color:var(--border);'}">
-                ${hasAi ? `<span class="text-xs leading-none shrink-0" aria-label="AI 精析">✨</span>` : ''}
-                <span class="truncate">${esc(p.title)}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
-        <button type="button" data-action="open-import"
-          class="m-tap shrink-0 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold border border-dashed inline-flex items-center gap-1"
-          style="border-color:color-mix(in srgb, var(--primary) 55%, var(--border)); color:var(--primary); background:color-mix(in srgb, var(--primary) 8%, var(--card));">
-          <span>+ 导入</span>
-        </button>
-      </div>
-
-      <!-- 2. Reader Controls Ribbon (Typography + Threshold + 1-Tap Bilingual + Low-Value + AI Deep Extract) -->
-      <section class="m-card p-3 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <!-- Font Size Segmented Control -->
-          <div class="ios-seg grid-cols-3 flex-1 max-w-[152px]" role="group" aria-label="字号切换">
-            ${[
-              { id: 'sm', label: 'A-' },
-              { id: 'md', label: 'A' },
-              { id: 'lg', label: 'A+' }
-            ].map(f => `
-              <button type="button" data-action="reader-font" data-size="${f.id}"
-                class="ios-seg-btn !py-1.5 !px-2 text-xs" data-active="${fontKey === f.id}">
-                ${f.label}
-              </button>
-            `).join('')}
-          </div>
-
-          <!-- Difficulty Threshold Selector -->
-          <div class="ios-seg grid-cols-3 flex-1 max-w-[176px]" role="group" aria-label="难词门槛">
-            ${[
-              { id: 'B1', label: 'B1+' },
-              { id: 'B2', label: 'B2+' },
-              { id: 'C1', label: 'C1' }
-            ].map(lv => `
-              <button type="button" data-action="reader-threshold" data-level="${lv.id}"
-                class="ios-seg-btn !py-1.5 !px-2 text-xs" data-active="${threshold === lv.id}">
-                ${lv.label}
-              </button>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--card-border)]">
-          <!-- 1-Tap Bilingual Translation Toggle -->
-          <button type="button" data-action="reader-toggle-bilingual"
-            class="m-tap min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition-colors"
-            style="${ui.readerBilingual
-              ? `background:rgba(37,99,235,0.12); border-color:${PALETTE.cobalt}; color:${PALETTE.cobalt};`
-              : 'background:var(--content); border-color:var(--border); color:var(--foreground);'}">
-            ${ui.readerTranslating ? ICONS.loader : ICONS.translate}
-            <span>${ui.readerTranslating ? 'AI 精译中…' : (ui.readerBilingual ? '双语精译：开' : '1-Tap 双语精译')}</span>
-          </button>
-
-          <!-- 1-Tap AI Deep Extraction -->
-          <button type="button" data-action="reanalyze-ai" data-id="${esc(passage.id)}"
-            class="m-tap min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border"
-            style="background:rgba(16,185,129,0.11); color:${PALETTE.emerald}; border-color:rgba(16,185,129,0.34);">
-            ${aiStatus?.busyMsg ? ICONS.loader : ICONS.spark}
-            <span>AI 深度提取</span>
-          </button>
-        </div>
-
-        <!-- Low-Value Sentence Collapse Toggle -->
-        <button type="button" data-action="reader-toggle-low"
-          class="m-tap w-full min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-colors"
-          style="${lowCount === 0
-            ? 'background:var(--content); border-color:transparent; color:var(--muted-foreground);'
-            : ui.readerHideLow
-              ? 'background:color-mix(in srgb, var(--primary) 10%, var(--card)); border-color:color-mix(in srgb, var(--primary) 40%, var(--border)); color:var(--primary);'
-              : 'background:var(--content); border-color:var(--border); color:var(--foreground);'}">
-          ${ICONS.eyeOff}
-          <span class="truncate">${lowCount > 0 ? (ui.readerHideLow ? `已折叠 ${lowCount} 句低密水句 · 点此展开全文` : `一键折叠 ${lowCount} 句低密过渡句`) : '全篇高密精华 · 无水句'}</span>
-        </button>
-      </section>
-
-      <!-- 3. Flagship Sentence Shadowing Audio Player -->
-      <section class="m-card p-3.5 space-y-2.5 transition-all"
-        style="${ui.shadowingActive ? `border-color:rgba(37,99,235,0.48); box-shadow:0 6px 20px rgba(37,99,235,0.12);` : ''}">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${(ui.shadowingActive || ui.micActiveIdx >= 0) ? 'animate-pulse' : ''}"
-              style="background:${ui.micActiveIdx >= 0 ? PALETTE.coral : (ui.shadowingActive ? PALETTE.cobalt : 'var(--muted-foreground)')}; opacity:${(ui.shadowingActive || ui.micActiveIdx >= 0) ? '1' : '0.45'};"></span>
-            <span class="text-xs font-bold truncate">${statusLabel}</span>
-            <span class="text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--content)] text-[var(--muted-foreground)] shrink-0 tabular-nums">${posText}</span>
-          </div>
-
-          <!-- Speed & Accent Controls -->
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" data-action="shadow-rate" aria-label="切换语速"
-              class="m-tap min-h-[36px] px-2.5 py-1 rounded-xl bg-[var(--content)] border border-[var(--card-border)] text-xs font-mono font-bold tabular-nums text-[var(--foreground)]">
-              ${rate.toFixed(rate === 0.75 ? 2 : 1)}x
-            </button>
-            <button type="button" data-action="shadow-accent" aria-label="切换口音"
-              class="m-tap min-h-[36px] px-2.5 py-1 rounded-xl bg-[var(--content)] border border-[var(--card-border)] text-xs font-bold text-[var(--foreground)]">
-              ${accent === 'en-GB' ? 'UK' : 'US'}
-            </button>
-          </div>
-        </div>
-
-        <!-- Progress Bar -->
-        <div class="h-1.5 w-full rounded-full bg-[var(--content)] overflow-hidden">
-          <div class="h-full rounded-full transition-all duration-300"
-            style="width:${progressPct}%; background:linear-gradient(90deg, ${PALETTE.cobalt}, ${PALETTE.emerald});"></div>
-        </div>
-
-        <!-- Transport Controls (>= 44px touch targets) -->
-        <div class="flex items-center justify-between gap-2 pt-0.5">
-          <button type="button" data-action="shadow-loop" aria-label="单句循环"
-            class="m-tap min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors"
-            style="${ui.shadowingLoop
-              ? `background:rgba(37,99,235,0.12); border-color:${PALETTE.cobalt}; color:${PALETTE.cobalt};`
-              : 'background:var(--content); border-color:transparent; color:var(--muted-foreground);'}">
-            ${ICONS.repeat}
-            <span>单句循环</span>
-          </button>
-
-          <div class="flex items-center gap-2">
-            <button type="button" data-action="shadow-prev" aria-label="上一句"
-              class="m-tap w-11 h-11 rounded-full bg-[var(--content)] border border-[var(--card-border)] flex items-center justify-center text-[var(--foreground)]">
-              ${ICONS.chevLeft}
-            </button>
-            <button type="button" data-action="shadow-toggle" aria-label="${ui.shadowingActive ? '暂停跟读' : '开始跟读'}"
-              class="m-tap w-12 h-12 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shadow-md"
-              style="box-shadow:0 6px 18px color-mix(in srgb, var(--primary) 36%, transparent);">
-              ${ui.shadowingActive ? ICONS.pause : ICONS.play}
-            </button>
-            <button type="button" data-action="shadow-next" aria-label="下一句"
-              class="m-tap w-11 h-11 rounded-full bg-[var(--content)] border border-[var(--card-border)] flex items-center justify-center text-[var(--foreground)]">
-              ${ICONS.chevRight}
-            </button>
-          </div>
-
-          <button type="button" data-action="shadow-stop" aria-label="重置跟读"
-            class="m-tap min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--content)] text-[var(--muted-foreground)] transition-opacity ${ui.shadowingActive || curPlayPos >= 0 ? 'opacity-100' : 'opacity-50'}">
-            重置
-          </button>
-        </div>
-      </section>
-
-      <!-- 4. Colorful Quick-Launch Banner: AI Speaking Coach & 90s Story Radio -->
-      <section class="grid grid-cols-2 gap-2.5">
-        <button type="button" data-action="open-speaking" data-mode="roleplay"
-          class="m-tap min-h-[68px] p-3.5 rounded-2xl text-left text-white relative overflow-hidden flex flex-col justify-between"
-          style="background:linear-gradient(135deg, #2563EB 0%, #4F46E5 100%); box-shadow:0 8px 20px -6px rgba(37,99,235,0.45);">
-          <div class="flex items-center justify-between gap-1">
-            <span class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">${ICONS.mic}</span>
-            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-white/20">实战</span>
-          </div>
-          <div class="mt-2">
-            <div class="text-sm font-bold leading-tight">AI 口语实战</div>
-            <div class="text-xs text-white/85 mt-0.5">情景对练 · 用词点亮</div>
-          </div>
-        </button>
-
-        <button type="button" data-action="open-story-radio"
-          class="m-tap min-h-[68px] p-3.5 rounded-2xl text-left text-white relative overflow-hidden flex flex-col justify-between"
-          style="background:linear-gradient(135deg, #059669 0%, #0D9488 100%); box-shadow:0 8px 20px -6px rgba(16,185,129,0.45);">
-          <div class="flex items-center justify-between gap-1">
-            <span class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">${ICONS.headphones}</span>
-            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-white/20">90s</span>
-          </div>
-          <div class="mt-2">
-            <div class="text-sm font-bold leading-tight">AI 磨耳朵故事</div>
-            <div class="text-xs text-white/85 mt-0.5">难词编织 · 随身电台</div>
-          </div>
-        </button>
-      </section>
-
-      <!-- 5. Magazine-Grade Reading Canvas -->
+      <!-- Serene Editorial Article Canvas (Zero Top Control Wall — Text Starts Above the Fold!) -->
       <article class="m-card p-5 space-y-4">
         <header class="space-y-2.5 pb-3.5 border-b border-[var(--card-border)]">
           <div class="flex items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="px-2.5 py-0.5 rounded-full bg-[var(--content)] font-bold text-[var(--foreground)] truncate">${esc(passage.category || '英文精读')}</span>
-              ${analysis.isAI
-                ? `<span class="px-2.5 py-0.5 rounded-full font-bold shrink-0" style="background:rgba(16,185,129,0.14); color:${PALETTE.emerald};">✨ AI 精析</span>`
-                : `<span class="px-2.5 py-0.5 rounded-full bg-[var(--content)] text-[var(--muted-foreground)] font-semibold shrink-0">词根引擎</span>`}
-            </div>
+            <span class="px-2.5 py-0.5 rounded-full bg-[var(--content)] font-bold text-[var(--foreground)] truncate">
+              ${esc(passage.category || '英文精读')}${analysis.isAI ? ' · ✨ AI 精析' : ''}
+            </span>
             <span class="text-[var(--muted-foreground)] font-medium shrink-0 tabular-nums">${wordCount} 词 · ${readMins} 分钟</span>
           </div>
 
-          <h2 class="text-[20px] font-extrabold leading-snug tracking-tight m-0 text-[var(--foreground)]">${esc(passage.title)}</h2>
+          <h2 class="text-[21px] font-extrabold leading-snug tracking-tight m-0 text-[var(--foreground)]">${esc(passage.title)}</h2>
 
-          <!-- Colorful Magazine Highlighter Legend Pills -->
+          <!-- Compact Highlighter Legend -->
           <div class="flex items-center flex-wrap gap-2 text-xs">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold"
-              style="background:rgba(37,99,235,0.11); color:${PALETTE.cobalt};">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold"
+              style="background:rgba(37,99,235,0.10); color:${PALETTE.cobalt};">
               <span class="w-2 h-2 rounded-full inline-block" style="background:${PALETTE.cobalt};"></span>
               <span>${filteredWords.length} 难词 (${threshold}+)</span>
             </span>
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold"
-              style="background:rgba(16,185,129,0.12); color:${PALETTE.emerald};">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold"
+              style="background:rgba(16,185,129,0.11); color:${PALETTE.emerald};">
               <span class="w-2 h-2 rounded-full inline-block" style="background:${PALETTE.emerald};"></span>
-              <span>${analysis.chunks.length} 地道语块</span>
+              <span>${analysis.chunks.length} 语块</span>
             </span>
             ${patterns.length > 0 ? `
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold"
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold"
                 style="background:rgba(245,158,11,0.14); color:${PALETTE.amber};">
                 <span class="w-2 h-2 rounded-full inline-block" style="background:${PALETTE.amber};"></span>
-                <span>${patterns.length} 高分句型</span>
+                <span>${patterns.length} 句型</span>
               </span>
             ` : ''}
           </div>
-          <div class="text-xs text-[var(--muted-foreground)]">点击高亮词查词根 · 点喇叭示范朗读 · 点麦克风跟读打分</div>
         </header>
 
-        <!-- Optional Editorial Summary Callout when Bilingual Mode is ON -->
+        <!-- Optional Editorial Summary when Bilingual Mode is ON -->
         ${ui.readerBilingual && translationData?.summary ? `
           <div class="rounded-2xl p-3.5 border space-y-1.5"
             style="background:linear-gradient(135deg, rgba(37,99,235,0.07) 0%, rgba(16,185,129,0.07) 100%); border-color:rgba(37,99,235,0.24);">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-bold inline-flex items-center gap-1.5" style="color:${PALETTE.cobalt};">
-                ${ICONS.sparkles}
-                <span>导读摘要 · 双语精译模式</span>
+                ${ICONS.sparkles}<span>双语导读摘要</span>
               </span>
               ${translationData.source !== 'ai' && aiStatus?.online ? `
                 <button type="button" data-action="reader-retranslate"
                   class="m-tap text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
-                  刷新 AI 精译
+                  刷新精译
                 </button>
               ` : ''}
             </div>
@@ -1231,10 +1148,10 @@ export function renderReadTab(ctx) {
           ${buildSentenceBlocks(passage, analysis.sentences, state, fontStyle, translationData)}
         </div>
 
-        <!-- Quick-Inspect Extracted Chips -->
+        <!-- Extracted Chips Quick-Inspect -->
         ${(filteredWords.length > 0 || analysis.chunks.length > 0) ? `
           <div class="pt-4 border-t border-[var(--card-border)] space-y-2.5">
-            <div class="text-xs font-bold text-[var(--muted-foreground)]">本篇精炼词根与语块索引（点击即查）</div>
+            <div class="text-xs font-bold text-[var(--muted-foreground)]">本篇精华词根与语块（轻点精析）</div>
             <div class="flex flex-wrap gap-2">
               ${filteredWords.map(w => {
                 const inDeck = Boolean(state.deckWords[w.word]);
@@ -1243,9 +1160,7 @@ export function renderReadTab(ctx) {
                     class="m-tap min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 border"
                     style="background:rgba(37,99,235,0.09); border-color:rgba(37,99,235,0.32); color:var(--foreground);">
                     <span class="font-mono font-bold">${esc(w.word)}</span>
-                    ${inDeck
-                      ? `<span class="text-xs font-bold" style="color:${PALETTE.emerald};">✓</span>`
-                      : `<span class="text-xs text-[var(--muted-foreground)]">${esc(w.level || 'C1')}</span>`}
+                    ${inDeck ? `<span class="text-xs font-bold" style="color:${PALETTE.emerald};">✓</span>` : `<span class="text-xs text-[var(--muted-foreground)]">${esc(w.level || 'C1')}</span>`}
                   </button>
                 `;
               }).join('')}
@@ -1265,70 +1180,52 @@ export function renderReadTab(ctx) {
         ` : ''}
       </article>
 
-      <!-- 6. Extracted High-Value Sentence Patterns Section (Honey Amber Theme) -->
+      <!-- Extracted High-Value Sentence Patterns -->
       ${patterns.length > 0 ? `
         <section class="space-y-2.5 pt-1">
           <div class="flex items-center justify-between px-1">
             <div class="flex items-center gap-1.5">
               <span style="color:${PALETTE.amber};">${ICONS.wand}</span>
-              <h3 class="text-sm font-bold m-0">高分句型与修辞模板</h3>
+              <h3 class="text-sm font-bold m-0">高分句型模板</h3>
             </div>
-            <span class="text-xs font-semibold text-[var(--muted-foreground)]">${patterns.length} 个可仿写结构</span>
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">${patterns.length} 个</span>
           </div>
 
           ${patterns.map((pat, idx) => `
             <div class="m-card p-4 space-y-2.5" style="border-left:3.5px solid ${PALETTE.amber};">
               <div class="flex items-start justify-between gap-2">
-                <div class="space-y-1.5 min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold"
-                      style="background:rgba(245,158,11,0.16); color:${PALETTE.amber};">
-                      ${esc(pat.tag || '高分句型')}
-                    </span>
-                    <span class="text-xs font-bold font-mono text-[var(--foreground)]">${esc(pat.name)}</span>
-                  </div>
+                <div class="space-y-1 min-w-0">
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-bold inline-block"
+                    style="background:rgba(245,158,11,0.16); color:${PALETTE.amber};">${esc(pat.tag || '高分句型')}</span>
+                  <div class="text-xs font-bold font-mono text-[var(--foreground)]">${esc(pat.name)}</div>
                 </div>
                 <button type="button" data-action="practice-pattern" data-pat-idx="${idx}"
-                  class="m-tap shrink-0 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] inline-flex items-center gap-1 shadow-sm">
+                  class="m-tap shrink-0 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] inline-flex items-center gap-1">
                   ${ICONS.wand}<span>去仿写</span>
                 </button>
               </div>
-
-              ${pat.template ? `
-                <div class="m-soft p-3 text-xs font-mono leading-relaxed text-[var(--foreground)]">
-                  ${formatTemplateHtml(pat.template)}
-                </div>
-              ` : ''}
-
-              ${pat.why ? `
-                <p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">
-                  <strong class="text-[var(--foreground)]">修辞亮点：</strong>${esc(pat.why)}
-                </p>
-              ` : ''}
-
-              ${pat.sourceSentence ? `
-                <div class="flex items-start justify-between gap-2 pt-2 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">
-                  <span class="italic leading-relaxed">“${esc(pat.sourceSentence)}”</span>
-                  <button type="button" data-action="speak" data-text="${esc(pat.sourceSentence)}" aria-label="朗读原句"
-                    class="m-tap shrink-0 w-10 h-10 rounded-full bg-[var(--content)] flex items-center justify-center text-[var(--foreground)]">
-                    ${ICONS.volume}
-                  </button>
-                </div>
-              ` : ''}
+              ${pat.template ? `<div class="m-soft p-3 text-xs font-mono leading-relaxed text-[var(--foreground)]">${formatTemplateHtml(pat.template)}</div>` : ''}
+              ${pat.why ? `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed m-0">${esc(pat.why)}</p>` : ''}
             </div>
           `).join('')}
         </section>
       ` : ''}
     </div>
 
-    <!-- 7. Sticky Floating Bottom Thumb CTA Pill -->
-    <div class="fixed bottom-[68px] left-1/2 -translate-x-1/2 w-full max-w-[430px] px-4 z-20 pointer-events-none">
-      <button type="button" data-action="commit-passage" data-id="${esc(passage.id)}"
-        class="pointer-events-auto m-tap w-full min-h-[48px] py-3.5 px-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold flex items-center justify-center gap-2"
-        style="box-shadow:0 10px 26px color-mix(in srgb, var(--primary) 38%, transparent);">
-        ${newWordsCount === 0 && newChunksCount === 0 ? ICONS.play : ICONS.check}
-        <span>${ctaText}</span>
-      </button>
+    <!-- Bottom Thumb Dock: STRICTLY 2 Primary Thumb Buttons (Tools live inside active "读 ▾" bottom sheet!) -->
+    <div class="bottom-thumb-dock fixed bottom-[64px] left-1/2 -translate-x-1/2 w-full max-w-[430px] px-4 py-2.5 z-20">
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" data-action="shadow-toggle"
+          class="btn-3d ${ui.shadowingActive ? 'btn-3d-cobalt' : 'btn-3d-soft'} py-3.5 text-sm">
+          ${ui.shadowingActive ? ICONS.pause : ICONS.headphones}
+          <span>${ui.shadowingActive ? `暂停 (${curPlayPos >= 0 ? curPlayPos + 1 : 1}/${totalPlayable})` : '听读全文'}</span>
+        </button>
+        <button type="button" data-action="slice-passage-to-feed" data-id="${esc(passage.id)}"
+          class="btn-3d btn-3d-coral py-3.5 text-sm">
+          ${ICONS.sparkles}
+          <span>${sliceCtaText}</span>
+        </button>
+      </div>
     </div>
   `;
 }
@@ -1547,10 +1444,11 @@ export function handleReaderAction(act, el, ctx) {
         saveState();
       }
 
-      ui.outputTargets = model.filteredWords.slice(0, 3).map(w => w.word);
-      ui.outputChunkTargets = model.analysis.chunks.slice(0, 2).map(c => c.phrase);
+      ui.outputTargets = model.filteredWords.slice(0, 3);
+      ui.outputChunkTargets = model.analysis.chunks.slice(0, 2);
       ui.outputReview = null;
-      ui.tab = 'curve';
+      ui.tab = 'tree';
+      ui.gardenSub = 'curve';
       ui.curveSub = 'output';
       showToast(`已载入句型「${pat.tag || pat.name}」· 开始微写作仿写`);
       render();

@@ -51,7 +51,7 @@ export function buildInitialState() {
     history,
     xp: 480,
     dailyGoal: 12,
-    onboardingDone: false,
+    onboardingDone: true,
     streakFreezes: 2,
     streakFreezeUsedDates: [],
     unlockedBadges: [],
@@ -90,7 +90,7 @@ function hydrateState(loaded) {
     merged.settings.theme = 'sunlight';
   }
   if (typeof merged.settings.soundEnabled !== 'boolean') merged.settings.soundEnabled = true;
-  if (typeof merged.onboardingDone !== 'boolean') merged.onboardingDone = false;
+  if (typeof merged.onboardingDone !== 'boolean') merged.onboardingDone = true;
   if (!Number.isFinite(Number(merged.streakFreezes))) merged.streakFreezes = 2;
   if (!Array.isArray(merged.streakFreezeUsedDates)) merged.streakFreezeUsedDates = [];
   if (!Array.isArray(merged.unlockedBadges)) merged.unlockedBadges = [];
@@ -131,6 +131,16 @@ export const ui = {
   onboardingStep: 0,
   mascotMood: 'welcome',
   mascotMessage: '',
+  // Vertical Swipe Feed ("刷" main screen) state
+  feedFilter: 'all', // 'all' | 'passage' | 'challenge' | 'audio'
+  feedPassageId: null,
+  feedDeck: [],
+  feedActiveIdx: 0,
+  feedCardStates: {},
+  feedCombo: 0,
+  feedRecentMissed: [],
+  feedScrollPending: null,
+  // Reader ("读") state
   activePassageId: state.passages[0]?.id || 'p_cognition',
   readerHideLow: true,
   readerBilingual: false,
@@ -141,6 +151,8 @@ export const ui = {
   micActiveIdx: -1,
   micTranscript: '',
   micScores: {},
+  // Garden ("树") state
+  gardenSub: 'roots', // 'roots' | 'chunks' | 'curve' | 'gallery'
   treeSub: 'roots',
   selectedRootId: 'spect',
   rootQuery: '',

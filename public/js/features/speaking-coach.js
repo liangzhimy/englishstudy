@@ -111,12 +111,15 @@ export function stopStoryRadio() {
 // ============================================================================
 
 function pickSpeakingTargets(state, offset = 0) {
+  const missedWords = (ui.feedRecentMissed || [])
+    .map(wk => state.deckWords?.[wk] || state.wordsDb?.[wk])
+    .filter(Boolean);
   const deckWordList = Object.values(state.deckWords || {})
     .sort((a, b) => (a.reps || 0) - (b.reps || 0));
   const fallbackWordList = Object.values(state.wordsDb || {});
   const wordPool = [];
   const seenW = new Set();
-  for (const w of [...deckWordList, ...fallbackWordList]) {
+  for (const w of [...missedWords, ...deckWordList, ...fallbackWordList]) {
     const key = String(w?.word || '').toLowerCase().trim();
     if (!key || seenW.has(key)) continue;
     seenW.add(key);

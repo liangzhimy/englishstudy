@@ -15,10 +15,13 @@ import {
 } from './core/a11y-perf.js';
 import { applyTheme, renderMorphemes, renderBottomSheetFrame, renderBusyOverlay } from './features/ui-kit.js';
 import { playSound, launchConfetti, renderOnboarding, handleOnboardingAction } from './features/mascot-delight.js';
-import { renderTodayTab } from './features/today-view.js';
-import { renderReadTab, bindReaderEvents, handleReaderAction, stopShadowing } from './features/reader-view.js';
+import {
+  renderTodayTab, renderFeedFilterSheet, launchPassageSwipeFeed,
+  bindFeedEvents, handleFeedAction, stopFeedAudio
+} from './features/today-view.js';
+import { renderReadTab, renderReaderToolsSheet, bindReaderEvents, handleReaderAction, stopShadowing } from './features/reader-view.js';
 import { openSpeakingCoach, stopStoryRadio, renderSpeakingScreen, bindSpeakingEvents, handleSpeakingAction } from './features/speaking-coach.js';
-import { renderTreeTab, bindTreeEvents, handleTreeAction } from './features/etymology-tree.js';
+import { renderTreeTab, renderGardenSwitcherSheet, bindTreeEvents, handleTreeAction } from './features/etymology-tree.js';
 import { renderCurveTab, bindCurveEvents, handleCurveAction } from './features/curve-view.js';
 import { startStudy, renderStudyScreen, bindStudyEvents, handleStudyAction } from './features/study-deck.js';
 import { launchAiQuiz, renderQuizScreen, handleQuizAction, bindOutputEvents, handleOutputAction } from './features/quiz-output.js';
@@ -351,6 +354,12 @@ function renderBottomSheet() {
         `}
       </div>
     `;
+  } else if (ui.sheet.type === 'feed-filter') {
+    content = renderFeedFilterSheet(ctx);
+  } else if (ui.sheet.type === 'reader-tools') {
+    content = renderReaderToolsSheet(ctx);
+  } else if (ui.sheet.type === 'garden-switcher') {
+    content = renderGardenSwitcherSheet(ctx);
   }
 
   return renderBottomSheetFrame(content);
@@ -379,53 +388,36 @@ function renderApp() {
   if (ui.quizOpen || ui.morphemeOpen) return `${renderQuizScreen(ctx)}${renderErrorBanner(ctx)}`;
   if (ui.studyOpen) return `${renderStudyScreen(ctx)}${renderErrorBanner(ctx)}`;
 
+  // Normalize legacy 'curve' tab cleanly into unified Garden tab ('tree')
+  if (ui.tab === 'curve') {
+    ui.tab = 'tree';
+    ui.gardenSub = 'curve';
+  }
+
   const dueCount = getDueItems().length;
-  const titles = { today: '今日', read: '精读', tree: '词根与语块', curve: '记忆曲线' };
+  const isFeedTab = ui.tab === 'today';
   const tabs = [
-    { id: 'today', label: '今日', icon: ICONS.today, badge: dueCount },
-    { id: 'read', label: '精读', icon: ICONS.read, badge: 0 },
-    { id: 'tree', label: '词根', icon: ICONS.tree, badge: 0 },
-    { id: 'curve', label: '曲线', icon: ICONS.curve, badge: 0 }
+    { id: 'today', label: '刷', icon: ICONS.feed, badge: dueCount },
+    { id: 'read', label: '读', icon: ICONS.read, badge: 0 },
+    { id: 'tree', label: '树', icon: ICONS.tree, badge: 0 }
   ];
   const viewHtml = ui.tab === 'today' ? renderTodayTab(ctx)
     : ui.tab === 'read' ? renderReadTab(ctx)
-    : ui.tab === 'tree' ? renderTreeTab(ctx)
-    : renderCurveTab(ctx);
-
-  const themeIcon = activeTheme === 'aurora' ? ICONS.moon
-    : activeTheme === 'paper' ? ICONS.bookOpen
-    : activeTheme === 'coral' ? ICONS.palette
-    : ICONS.sun;
+    : renderTreeTab(ctx);
 
   return `
-    <div class="mobile-shell">
-      <header class="app-header sticky top-0 z-30 px-4 h-14 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <h1 class="text-xl font-bold tracking-tight m-0">${titles[ui.tab]}</h1>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--card)] border border-[var(--border)] inline-flex items-center gap-1"
-            style="color:${aiStatus.online ? 'var(--chart-2)' : 'var(--muted-foreground)'}">
-            <span class="w-1.5 h-1.5 rounded-full inline-block" style="background:${aiStatus.online ? 'var(--chart-2)' : 'var(--muted-foreground)'}"></span>
-            ${aiStatus.online ? 'AI 在线' : '离线'}
-          </span>
-        </div>
-        <div class="flex items-center gap-2">
-          <button type="button" data-action="cycle-theme" class="m-tap w-11 h-11 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="切换主题">
-            ${themeIcon}
-          </button>
-          <button type="button" data-action="open-import" class="m-tap w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shadow-sm" aria-label="导入">${ICONS.plus}</button>
-          <button type="button" data-action="open-settings" class="m-tap w-11 h-11 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)]" aria-label="设置">${ICONS.settings}</button>
-        </div>
-      </header>
+    <div class="mobile-shell ${isFeedTab ? 'is-feed-shell' : ''}">
+      <main class="flex-1 ${isFeedTab ? 'feed-main' : 'pb-24'}">${viewHtml}</main>
 
-      <main class="flex-1 pb-24">${viewHtml}</main>
-
-      <nav class="app-tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 border-t border-[var(--border)] px-2 pt-1.5 pb-2 grid grid-cols-4" aria-label="主导航">
+      <nav class="app-tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 border-t border-[var(--border)] px-3 pt-1.5 pb-2 grid grid-cols-3" aria-label="主导航">
         ${tabs.map(t => {
           const act = ui.tab === t.id;
           return `
-            <button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}" class="m-tap relative flex flex-col items-center justify-center min-h-[44px] py-1 gap-0.5 text-xs ${act ? 'font-bold' : 'text-[var(--muted-foreground)]'}" style="${act ? 'color:var(--primary);' : ''}">
-              <span class="relative">${t.icon}${t.badge > 0 ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs leading-4 text-center font-bold">${t.badge}</span>` : ''}</span>
-              <span>${t.label}</span>
+            <button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}"
+              class="m-tap relative flex flex-col items-center justify-center min-h-[44px] py-1 gap-0.5 text-xs ${act ? 'font-extrabold' : 'text-[var(--muted-foreground)] font-semibold'}"
+              style="${act ? 'color:var(--primary);' : ''}">
+              <span class="relative">${t.icon}${t.badge > 0 && !act ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs leading-4 text-center font-bold">${t.badge}</span>` : ''}</span>
+              <span class="inline-flex items-center gap-0.5">${t.label}${act ? '<span class="opacity-70">▾</span>' : ''}</span>
             </button>
           `;
         }).join('')}
@@ -453,19 +445,28 @@ function bindInputs() {
   if (ui.speakingOpen) bindSpeakingEvents(ctx);
   else if (ui.studyOpen) bindStudyEvents(ctx);
   else if (!ui.quizOpen && !ui.morphemeOpen) {
+    if (ui.tab === 'today') bindFeedEvents(ctx);
     if (ui.tab === 'read') bindReaderEvents(ctx);
-    if (ui.tab === 'tree') bindTreeEvents(ctx);
-    if (ui.tab === 'curve') { bindCurveEvents(ctx); bindOutputEvents(ctx); }
+    if (ui.tab === 'tree') { bindTreeEvents(ctx); bindCurveEvents(ctx); bindOutputEvents(ctx); }
   }
 }
 
 document.addEventListener('click', async (e) => {
-  const tabBtn = e.target.closest('[data-tab]');
+  const tabBtn = e.target.closest('nav.app-tabbar [data-tab]');
   if (tabBtn) {
+    const nextTab = tabBtn.dataset.tab;
+    ctx.playSound('tap');
+    // Tapping the already-active tab opens its single-hand bottom options drawer (Iceberg!)
+    if (ui.tab === nextTab) {
+      const sheetType = nextTab === 'today' ? 'feed-filter' : nextTab === 'read' ? 'reader-tools' : 'garden-switcher';
+      ui.sheet = ui.sheet?.type === sheetType ? null : { type: sheetType };
+      render();
+      return;
+    }
     stopShadowing();
     stopStoryRadio();
-    ctx.playSound('tap');
-    ui.tab = tabBtn.dataset.tab;
+    stopFeedAudio();
+    ui.tab = nextTab;
     ui.sheet = null;
     render();
     return;
@@ -482,6 +483,7 @@ document.addEventListener('click', async (e) => {
   if (handleSpeakingAction(act, el, ctx)) return;
   if (handleQuizAction(act, el, ctx)) return;
   if (ui.studyOpen && handleStudyAction(act, el, ctx)) return;
+  if (handleFeedAction(act, el, ctx)) return;
   if (handleReaderAction(act, el, ctx)) return;
   if (handleTreeAction(act, el, ctx)) return;
   if (handleCurveAction(act, el, ctx)) return;
@@ -491,8 +493,8 @@ document.addEventListener('click', async (e) => {
     case 'speak': speakText(el.dataset.text || ''); break;
     case 'start-study': ctx.playSound('tap'); ctx.startStudy(el.dataset.mode || 'mixed', el.dataset.filter || 'due'); break;
     case 'start-ai-quiz': ctx.playSound('tap'); ctx.launchAiQuiz(el.dataset.focus || 'mixed'); break;
-    case 'open-speaking': ctx.playSound('tap'); ctx.openSpeakingCoach(el.dataset.mode || 'roleplay'); break;
-    case 'open-story-radio': ctx.playSound('tap'); ctx.openSpeakingCoach('radio'); break;
+    case 'open-speaking': ctx.playSound('tap'); stopFeedAudio(); ctx.openSpeakingCoach(el.dataset.mode || 'roleplay'); break;
+    case 'open-story-radio': ctx.playSound('tap'); stopFeedAudio(); ctx.openSpeakingCoach('radio'); break;
     case 'toggle-sound': {
       state.settings.soundEnabled = state.settings.soundEnabled === false;
       saveState();
@@ -527,7 +529,21 @@ document.addEventListener('click', async (e) => {
     case 'open-passage': stopShadowing(); ui.activePassageId = el.dataset.id; ui.tab = 'read'; ui.sheet = null; render(); break;
     case 'reanalyze-ai': {
       const p = state.passages.find(x => x.id === el.dataset.id);
-      if (p) runAiPassageAnalysis(p);
+      if (p) { ui.sheet = null; runAiPassageAnalysis(p); }
+      break;
+    }
+    case 'slice-passage-to-feed': {
+      const p = state.passages.find(x => x.id === el.dataset.id);
+      if (!p) break;
+      stopShadowing();
+      const a = getPassageViewData(p), t = Date.now();
+      let nw = 0, nc = 0;
+      a.words.forEach(w => { if (!state.deckWords[w.word]) { state.deckWords[w.word] = { ...w, reps: 0, stability: 0.6, difficulty: 5.2, ease: 2.5, lastReviewed: t, nextReview: t, lapses: 0 }; nw++; } });
+      a.chunks.forEach(c => { if (!state.deckChunks[c.id]) { state.deckChunks[c.id] = { ...c, reps: 0, stability: 0.8, difficulty: 5.0, ease: 2.5, lastReviewed: t, nextReview: t }; nc++; } });
+      a.patterns.forEach(pt => { if (!state.deckPatterns.some(x => x.id === pt.id)) state.deckPatterns.push({ ...pt, reps: 0, stability: 1.0, difficulty: 5.0, ease: 2.5, lastReviewed: t, nextReview: t }); });
+      saveState();
+      showToast(nw + nc > 0 ? `已入库 ${nw} 难词 + ${nc} 语块 · 切片开刷！` : '已将本篇切进竖屏刷流！');
+      launchPassageSwipeFeed(ctx, p.id);
       break;
     }
     case 'commit-passage': {
@@ -539,7 +555,7 @@ document.addEventListener('click', async (e) => {
       a.chunks.forEach(c => { if (!state.deckChunks[c.id]) { state.deckChunks[c.id] = { ...c, reps: 0, stability: 0.8, difficulty: 5.0, ease: 2.5, lastReviewed: t, nextReview: t }; nc++; } });
       a.patterns.forEach(pt => { if (!state.deckPatterns.some(x => x.id === pt.id)) state.deckPatterns.push({ ...pt, reps: 0, stability: 1.0, difficulty: 5.0, ease: 2.5, lastReviewed: t, nextReview: t }); });
       saveState();
-      if (nw === 0 && nc === 0) ctx.startStudy('mixed', 'due');
+      if (nw === 0 && nc === 0) launchPassageSwipeFeed(ctx, p.id);
       else { ctx.playSound('correct'); showToast(`已入库 ${nw} 难词 + ${nc} Chunk`); render(); }
       break;
     }
@@ -554,7 +570,7 @@ document.addEventListener('click', async (e) => {
     case 'close-sheet':
     case 'close-sheet-bg': ui.sheet = null; render(); break;
     case 'set-import-mode': ui.importMode = el.dataset.mode; render(); break;
-    case 'jump-root': ui.selectedRootId = el.dataset.root; ui.treeSub = 'roots'; ui.tab = 'tree'; ui.sheet = null; render(); break;
+    case 'jump-root': ui.selectedRootId = el.dataset.root; ui.gardenSub = 'roots'; ui.treeSub = 'roots'; ui.tab = 'tree'; ui.sheet = null; render(); break;
     case 'gen-word-image': {
       const w = findWord(el.dataset.word);
       requestMnemonicImage({ kind: 'word', target: w.word, meaning: w.zh, formula: w.formula, imageHint: w.imageHint, triggerReason: '手动一键生成' });

@@ -289,8 +289,97 @@ body {
   min-height: calc(56px + env(safe-area-inset-top, 0px));
 }
 
+.mobile-shell.is-feed-shell {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+}
+
 .mobile-shell > main {
   padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-shell > main.feed-main {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  padding-bottom: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.feed-viewport {
+  flex: 1;
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.feed-slide {
+  height: 100%;
+  min-height: 100%;
+  width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+  padding-top: max(12px, env(safe-area-inset-top, 12px));
+}
+
+.feed-tone-word {
+  background: var(--background);
+  background-image:
+    radial-gradient(circle at 14% 8%, color-mix(in srgb, var(--brand-coral) 11%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 88% 18%, color-mix(in srgb, var(--brand-emerald) 10%, transparent) 0%, transparent 45%);
+}
+
+.feed-tone-boomerang {
+  background: var(--background);
+  background-image:
+    radial-gradient(circle at 50% 8%, color-mix(in srgb, var(--brand-coral) 18%, transparent) 0%, transparent 55%),
+    radial-gradient(circle at 86% 80%, color-mix(in srgb, var(--brand-amber) 14%, transparent) 0%, transparent 48%);
+}
+
+.feed-tone-quiz {
+  background: var(--background);
+  background-image:
+    radial-gradient(circle at 84% 10%, color-mix(in srgb, var(--brand-cobalt) 13%, transparent) 0%, transparent 50%),
+    radial-gradient(circle at 14% 78%, color-mix(in srgb, var(--brand-violet) 10%, transparent) 0%, transparent 48%);
+}
+
+.feed-tone-morph {
+  background: var(--background);
+  background-image:
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--brand-emerald) 13%, transparent) 0%, transparent 50%),
+    radial-gradient(circle at 88% 78%, color-mix(in srgb, var(--brand-amber) 11%, transparent) 0%, transparent 48%);
+}
+
+.feed-tone-quote {
+  background: var(--background);
+  background-image:
+    radial-gradient(circle at 16% 12%, color-mix(in srgb, var(--brand-emerald) 10%, transparent) 0%, transparent 52%),
+    radial-gradient(circle at 84% 22%, color-mix(in srgb, var(--brand-cobalt) 9%, transparent) 0%, transparent 48%);
+}
+
+.feed-tone-story {
+  background: var(--background);
+  background-image:
+    radial-gradient(circle at 50% 10%, color-mix(in srgb, var(--brand-cobalt) 14%, transparent) 0%, transparent 54%),
+    radial-gradient(circle at 18% 82%, color-mix(in srgb, var(--brand-emerald) 12%, transparent) 0%, transparent 48%);
+}
+
+.bottom-thumb-dock {
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--background) 88%, transparent) 28%, var(--background) 100%);
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
 }
 
 .mobile-shell > nav,
