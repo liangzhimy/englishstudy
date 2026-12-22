@@ -555,7 +555,7 @@ async function main() {
     });
 
     // 9. Background Feed Prep Factory (/api/feed/prepared, /api/feed/prepare, /api/feed/daily-plan)
-    await runTest('Background Feed Prep Factory seeds B1-B2 starter pack, prepares async custom packs & serves SVG art', async () => {
+    await runTest('Background Feed Prep Factory seeds B1-B2 starter pack, prepares async custom packs & serves real photos', async () => {
       const initRes = await fetch(`${baseUrl}/api/feed/prepared`);
       assert.equal(initRes.status, 200);
       const initData = await initRes.json();
@@ -566,13 +566,14 @@ async function main() {
       const cardTypes = new Set(starter.cards.map(c => c.type));
       assert.ok(cardTypes.has('upgrade') && cardTypes.has('collocation') && cardTypes.has('deconstruct') && cardTypes.has('trap'));
 
-      // Verify every starter card illustration serves HTTP 200
+      // Verify every starter card real photo serves HTTP 200 (JPEG/PNG/WebP, never vector SVG!)
       const visualCards = starter.cards.filter(c => c.imageUrl);
-      assert.ok(visualCards.length >= 4, 'Expected illustrated cards in starter pack');
+      assert.ok(visualCards.length >= 4, 'Expected photo cards in starter pack');
       for (const vc of visualCards) {
         const imgRes = await fetch(`${baseUrl}${vc.imageUrl}`);
         assert.equal(imgRes.status, 200, `Expected 200 for ${vc.imageUrl}`);
-        assert.ok((imgRes.headers.get('content-type') || '').includes('image/svg+xml'));
+        const ct = imgRes.headers.get('content-type') || '';
+        assert.ok(/image\/(jpeg|png|webp)/i.test(ct), `Expected real raster photo MIME for ${vc.imageUrl}, got ${ct}`);
       }
 
       // Enqueue custom background prep job and verify async completion

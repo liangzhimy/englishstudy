@@ -10,139 +10,83 @@ import {
 import { callLLM, extractJsonFromText } from './ai-engine.mjs';
 import { generateMnemonicImage } from './image-pipeline.mjs';
 
-const STARTER_PACK_ID = 'pack_starter_b1_v2';
+const STARTER_PACK_ID = 'pack_starter_b1_v3';
 
 // ============================================================================
-// High-Craft Editorial SVG Concept Illustration Generator (Zero-Config Art)
-// Writes crisp 640x320 SVG illustrations into data/images/ so every visual card
-// loads via /images/<file> with instant speed even without an Image API Key.
+// Real Photography Visual Engine (3-Tier Resolution):
+//   1. Direct AI Image Generation (when IMAGE_API_KEY is configured)
+//   2. Real Web Photo Search & Local Disk Cache (Wikimedia Commons landscape JPG)
+//   3. Bundled High-Res Real Editorial Photographs (/assets/feed/*.jpg)
 // ============================================================================
 
-function escXml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function renderMotifArt(motif, palette) {
-  const { accent, secondary, soft } = palette;
-  switch (motif) {
-    case 'plate':
-      return `
-        <ellipse cx="320" cy="242" rx="164" ry="30" fill="#ffffff" fill-opacity="0.92"/>
-        <ellipse cx="320" cy="236" rx="134" ry="20" fill="${soft}"/>
-        <rect x="218" y="182" width="204" height="34" rx="17" fill="${accent}" fill-opacity="0.92"/>
-        <rect x="236" y="142" width="168" height="34" rx="17" fill="${secondary}" fill-opacity="0.92"/>
-        <rect x="256" y="102" width="128" height="34" rx="17" fill="#F59E0B" fill-opacity="0.92"/>
-        <circle cx="446" cy="112" r="18" fill="#ffffff" fill-opacity="0.88"/>
-        <circle cx="472" cy="148" r="10" fill="#ffffff" fill-opacity="0.65"/>
-        <circle cx="192" cy="134" r="12" fill="#ffffff" fill-opacity="0.7"/>
-      `;
-    case 'battery':
-      return `
-        <rect x="176" y="96" width="268" height="128" rx="28" fill="#ffffff" fill-opacity="0.92" stroke="${accent}" stroke-width="6"/>
-        <rect x="448" y="136" width="20" height="48" rx="8" fill="${accent}"/>
-        <rect x="198" y="118" width="52" height="84" rx="14" fill="${accent}"/>
-        <rect x="262" y="118" width="52" height="84" rx="14" fill="${soft}"/>
-        <rect x="326" y="118" width="52" height="84" rx="14" fill="${soft}" fill-opacity="0.55"/>
-        <path d="M362 90 L338 148 L368 148 L346 210 L404 136 L372 136 Z" fill="#F59E0B" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
-      `;
-    case 'steps':
-      return `
-        <rect x="132" y="210" width="76" height="48" rx="14" fill="#ffffff" fill-opacity="0.82"/>
-        <rect x="220" y="176" width="76" height="82" rx="14" fill="#ffffff" fill-opacity="0.9"/>
-        <rect x="308" y="138" width="76" height="120" rx="14" fill="${secondary}" fill-opacity="0.92"/>
-        <rect x="396" y="94" width="92" height="164" rx="16" fill="${accent}"/>
-        <path d="M168 192 Q265 130 432 74" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 10"/>
-        <circle cx="442" cy="70" r="14" fill="#F59E0B" stroke="#ffffff" stroke-width="4"/>
-      `;
-    case 'fire':
-      return `
-        <circle cx="320" cy="166" r="96" fill="#ffffff" fill-opacity="0.22"/>
-        <path d="M320 62 C368 118 396 154 396 196 C396 238 362 268 320 268 C278 268 244 238 244 196 C244 166 260 138 282 114 C284 138 296 148 302 152 C296 122 306 88 320 62 Z" fill="${accent}"/>
-        <path d="M320 128 C346 160 360 182 360 206 C360 232 342 250 320 250 C298 250 280 232 280 206 C280 186 294 162 320 128 Z" fill="#FDE047"/>
-        <circle cx="222" cy="118" r="10" fill="#ffffff" fill-opacity="0.75"/>
-        <circle cx="424" cy="108" r="14" fill="#ffffff" fill-opacity="0.65"/>
-      `;
-    case 'bulb':
-      return `
-        <circle cx="320" cy="140" r="88" fill="#FEF08A" fill-opacity="0.38"/>
-        <path d="M320 74 C276 74 244 106 244 146 C244 174 260 194 280 208 L280 230 L360 230 L360 208 C380 194 396 174 396 146 C396 106 364 74 320 74 Z" fill="#ffffff" fill-opacity="0.95"/>
-        <rect x="286" y="236" width="68" height="16" rx="8" fill="${accent}"/>
-        <rect x="296" y="256" width="48" height="12" rx="6" fill="${secondary}"/>
-        <path d="M300 156 L316 172 L346 132" fill="none" stroke="${accent}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-      `;
-    case 'bridge':
-      return `
-        <path d="M96 236 Q320 112 544 236" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
-        <rect x="164" y="182" width="16" height="72" rx="8" fill="#ffffff" fill-opacity="0.88"/>
-        <rect x="312" y="158" width="16" height="96" rx="8" fill="#ffffff" fill-opacity="0.88"/>
-        <rect x="460" y="182" width="16" height="72" rx="8" fill="#ffffff" fill-opacity="0.88"/>
-        <circle cx="172" cy="134" r="24" fill="${secondary}" stroke="#ffffff" stroke-width="5"/>
-        <circle cx="468" cy="134" r="28" fill="${accent}" stroke="#ffffff" stroke-width="5"/>
-        <path d="M214 128 Q320 78 424 124" fill="none" stroke="#FDE047" stroke-width="5" stroke-linecap="round" stroke-dasharray="8 8"/>
-      `;
-    case 'wave':
-      return `
-        <circle cx="456" cy="108" r="46" fill="#FEF08A" fill-opacity="0.9"/>
-        <path d="M0 218 Q110 172 220 212 T440 206 T640 214 L640 320 L0 320 Z" fill="${secondary}" fill-opacity="0.45"/>
-        <path d="M0 244 Q140 204 280 238 T560 230 L640 240 L640 320 L0 320 Z" fill="${accent}" fill-opacity="0.72"/>
-        <rect x="210" y="122" width="196" height="64" rx="32" fill="#ffffff" fill-opacity="0.92"/>
-        <circle cx="252" cy="154" r="14" fill="${accent}"/>
-        <rect x="280" y="144" width="92" height="8" rx="4" fill="${secondary}"/>
-        <rect x="280" y="160" width="64" height="8" rx="4" fill="${soft}"/>
-      `;
-    default:
-      return `
-        <circle cx="320" cy="160" r="88" fill="#ffffff" fill-opacity="0.92"/>
-        <circle cx="320" cy="160" r="64" fill="${soft}"/>
-        <polygon points="320,96 344,160 320,224 296,160" fill="${accent}"/>
-        <polygon points="320,96 344,160 320,160" fill="${secondary}"/>
-        <circle cx="320" cy="160" r="10" fill="#ffffff"/>
-      `;
-  }
-}
-
-const MOTIF_PALETTES = {
-  plate:   { bg1: '#FFF1EB', bg2: '#FFE2D4', accent: '#FF6B4A', secondary: '#2563EB', soft: '#FFEDD5' },
-  battery: { bg1: '#ECFDF5', bg2: '#D1FAE5', accent: '#059669', secondary: '#0EA5E9', soft: '#A7F3D0' },
-  steps:   { bg1: '#EFF6FF', bg2: '#DBEAFE', accent: '#2563EB', secondary: '#10B981', soft: '#BFDBFE' },
-  fire:    { bg1: '#FFF7ED', bg2: '#FFEDD5', accent: '#EA580C', secondary: '#F59E0B', soft: '#FED7AA' },
-  bulb:    { bg1: '#F5F3FF', bg2: '#EDE9FE', accent: '#7C3AED', secondary: '#2563EB', soft: '#DDD6FE' },
-  bridge:  { bg1: '#F0FDF4', bg2: '#DCFCE7', accent: '#10B981', secondary: '#3B82F6', soft: '#BBF7D0' },
-  wave:    { bg1: '#ECFEFF', bg2: '#CFFAFE', accent: '#0284C7', secondary: '#06B6D4', soft: '#A5F3FC' },
-  compass: { bg1: '#FEFCE8', bg2: '#FEF9C3', accent: '#D97706', secondary: '#2563EB', soft: '#FDE68A' }
+export const CURATED_PHOTO_MAP = {
+  plate: '/assets/feed/plate.jpg',
+  battery: '/assets/feed/battery.jpg',
+  steps: '/assets/feed/steps.jpg',
+  bulb: '/assets/feed/bulb.jpg',
+  fire: '/assets/feed/fire.jpg',
+  bridge: '/assets/feed/bridge.jpg',
+  wave: '/assets/feed/wave.jpg',
+  coffee: '/assets/feed/coffee.jpg',
+  compass: '/assets/feed/compass.jpg'
 };
 
-export function ensureEditorialSvgImage({ key, motif = 'compass', caption = '' }) {
+export function getCuratedPhotoUrl(motif = 'compass') {
+  return CURATED_PHOTO_MAP[motif] || CURATED_PHOTO_MAP.compass;
+}
+
+export async function fetchWebPhotoToCache({ query, key = '' } = {}) {
+  const cleanQuery = String(query || '').replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleanQuery || cleanQuery.length < 3) return null;
+
   fs.mkdirSync(IMAGES_DIR, { recursive: true });
-  const hash = crypto.createHash('sha1').update(`v2|${key}|${motif}|${caption}`).digest('hex').slice(0, 14);
-  const filename = `prep_${hash}.svg`;
+  const hash = crypto.createHash('sha1').update(`webphoto|${key || cleanQuery.toLowerCase()}`).digest('hex').slice(0, 14);
+  const filename = `web_${hash}.jpg`;
   const fullPath = path.join(IMAGES_DIR, filename);
 
-  if (!fs.existsSync(fullPath)) {
-    const palette = MOTIF_PALETTES[motif] || MOTIF_PALETTES.compass;
-    const safeCaption = escXml(caption.slice(0, 34));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="${safeCaption || 'Concept illustration'}">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${palette.bg1}"/>
-      <stop offset="100%" stop-color="${palette.bg2}"/>
-    </linearGradient>
-  </defs>
-  <rect width="640" height="280" rx="24" fill="url(#bg)"/>
-  <circle cx="96" cy="52" r="74" fill="#ffffff" fill-opacity="0.45"/>
-  <circle cx="566" cy="240" r="90" fill="#ffffff" fill-opacity="0.38"/>
-  <g transform="translate(0, -18)">
-    ${renderMotifArt(motif, palette)}
-  </g>
-</svg>`;
-    fs.writeFileSync(fullPath, svg, 'utf8');
+  if (fs.existsSync(fullPath) && fs.statSync(fullPath).size > 4096) {
+    return `/images/${filename}`;
   }
 
-  return `/images/${filename}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch=${encodeURIComponent(cleanQuery)}&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=840&format=json&origin=*`;
+    const res = await fetch(apiUrl, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'LexiRootAI/3.0 (English Learning Feed)' }
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const pages = Object.values(data?.query?.pages || {});
+    const candidate = pages
+      .map(p => p?.imageinfo?.[0])
+      .find(info => {
+        if (!info) return false;
+        const mime = String(info.mime || '').toLowerCase();
+        const isPhoto = mime === 'image/jpeg' || mime === 'image/webp';
+        const w = Number(info.thumbwidth || info.width || 0);
+        const h = Number(info.thumbheight || info.height || 0);
+        return isPhoto && w >= 500 && h >= 260 && w >= h * 1.15 && (info.thumburl || info.url);
+      });
+
+    if (!candidate) return null;
+    const imgUrl = candidate.thumburl || candidate.url;
+    const imgRes = await fetch(imgUrl, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'LexiRootAI/3.0 (English Learning Feed)' }
+    });
+    if (!imgRes.ok) return null;
+    const arr = await imgRes.arrayBuffer();
+    const buf = Buffer.from(arr);
+    if (buf.length < 4096 || buf.length > 3 * 1024 * 1024) return null;
+    fs.writeFileSync(fullPath, buf);
+    return `/images/${filename}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ============================================================================
@@ -470,8 +414,8 @@ export const PRESET_TOPICS = {
         exampleEn: "It's been ages! Let's catch up over coffee sometime next week.",
         exampleZh: "好久不见啦！下周找时间喝杯咖啡叙叙旧吧。",
         needsVisual: true,
-        visualMotif: 'wave',
-        visualPrompt: 'Minimalist warm illustration of two steaming coffee cups sitting across a sunlit café table with gentle sound waves, cream and coral palette, no text',
+        visualMotif: 'coffee',
+        visualPrompt: 'Warm overhead editorial photograph of two ceramic latte cups on a sunlit wooden cafe table with morning light, authentic photography, no text',
         visualCaption: '约咖啡叙旧：catch up over coffee'
       },
       {
@@ -853,12 +797,14 @@ async function lookupFreeDictionary(word) {
 }
 
 // ============================================================================
-// Card Visual Materialization (AI Image Pipeline -> Editorial SVG Fallback)
+// Card Visual Materialization (AI Image -> Real Web Photo -> Curated Real JPG)
 // ============================================================================
 
-async function attachVisualToCard(card, { allowAiImage = true } = {}) {
+async function attachVisualToCard(card, { allowAiImage = true, allowWebPhoto = true } = {}) {
   if (!card || !card.needsVisual) return card;
-  if (card.imageUrl && card.imageUrl.startsWith('/images/')) return card;
+  if (card.imageUrl && (card.imageUrl.startsWith('/images/') || card.imageUrl.startsWith('/assets/feed/'))) {
+    return card;
+  }
 
   const cfg = getConfig();
   const keyBase = card.nativePhrase || card.word || card.pattern || card.id || 'card';
@@ -869,7 +815,7 @@ async function attachVisualToCard(card, { allowAiImage = true } = {}) {
           : 'compass'
   );
 
-  // If real Image API Key is configured, use the real AI image pipeline!
+  // Tier 1: Real AI Direct Image Generation (when IMAGE_API_KEY is configured)
   if (allowAiImage && cfg.imageApiKey && card.visualPrompt) {
     try {
       const img = await generateMnemonicImage({
@@ -878,48 +824,51 @@ async function attachVisualToCard(card, { allowAiImage = true } = {}) {
         meaning: card.zh || card.patternZh || '',
         formula: card.visualCaption || '',
         imageHint: card.visualPrompt,
-        triggerReason: '后台备课视觉导演配图'
+        triggerReason: '后台备课视觉导演实景生图'
       });
       if (img?.url) {
         return { ...card, imageUrl: img.url, imageSource: 'ai' };
       }
     } catch {
-      // Gracefully fall back to editorial SVG below
+      // Gracefully fall through to real web photo / curated photo
     }
   }
 
-  const badge =
-    card.type === 'upgrade' ? '地道升级'
-      : card.type === 'collocation' ? '高频搭配'
-        : card.type === 'deconstruct' ? '句型剥壳'
-          : '概念配图';
-  const svgUrl = ensureEditorialSvgImage({
-    key: `${card.id || keyBase}_${motif}`,
-    motif,
-    caption: card.visualCaption || card.zh || keyBase,
-    badge
-  });
-  return { ...card, imageUrl: svgUrl, imageSource: 'editorial' };
+  // Tier 2: Real Web Photo Search & Local Disk Cache (for custom user-fed / LLM queries)
+  const webQuery = card.visualQuery || (card.isUserFed ? (card.word || card.nativePhrase || '') : '');
+  if (allowWebPhoto && webQuery) {
+    const cachedWebUrl = await fetchWebPhotoToCache({
+      query: webQuery,
+      key: `${card.id || keyBase}_${webQuery}`
+    });
+    if (cachedWebUrl) {
+      return { ...card, imageUrl: cachedWebUrl, imageSource: 'web_photo' };
+    }
+  }
+
+  // Tier 3: Bundled High-Res Curated Real Editorial Photographs (/assets/feed/*.jpg)
+  return {
+    ...card,
+    imageUrl: getCuratedPhotoUrl(motif),
+    imageSource: 'photo'
+  };
 }
 
 // ============================================================================
-// Starter Pack Hydration (Guarantees Rich B1-B2 Content on First Launch!)
+// Starter Pack Hydration (Guarantees Rich B1-B2 Real-Photo Cards on First Launch!)
 // ============================================================================
 
 export function ensureStarterPack() {
   const store = getPreparedFeedStore();
+  // Remove legacy SVG starter packs if present so users immediately get real photography
+  store.packs = (store.packs || []).filter(p => !['pack_starter_b1_v1', 'pack_starter_b1_v2'].includes(p.id));
+
   const existing = store.packs.find(p => p.id === STARTER_PACK_ID);
   if (existing && Array.isArray(existing.cards) && existing.cards.length >= 6) {
-    // Make sure SVG files exist on disk even if data/images was cleaned
     existing.cards.forEach(c => {
-      if (c.needsVisual && (!c.imageUrl || !fs.existsSync(path.join(IMAGES_DIR, path.basename(c.imageUrl))))) {
-        const badge = c.type === 'upgrade' ? '地道升级' : c.type === 'collocation' ? '高频搭配' : '句型剥壳';
-        c.imageUrl = ensureEditorialSvgImage({
-          key: `${c.id}_${c.visualMotif || 'compass'}`,
-          motif: c.visualMotif || 'compass',
-          caption: c.visualCaption || c.zh || '',
-          badge
-        });
+      if (c.needsVisual && (!c.imageUrl || c.imageUrl.endsWith('.svg'))) {
+        c.imageUrl = getCuratedPhotoUrl(c.visualMotif || 'compass');
+        c.imageSource = 'photo';
       }
     });
     return existing;
@@ -927,20 +876,17 @@ export function ensureStarterPack() {
 
   const hydratedCards = STARTER_CARDS_RAW.map(c => {
     if (!c.needsVisual) return { ...c };
-    const badge = c.type === 'upgrade' ? '地道升级' : c.type === 'collocation' ? '高频搭配' : '句型剥壳';
-    const imageUrl = ensureEditorialSvgImage({
-      key: `${c.id}_${c.visualMotif || 'compass'}`,
-      motif: c.visualMotif || 'compass',
-      caption: c.visualCaption || c.zh || '',
-      badge
-    });
-    return { ...c, imageUrl, imageSource: 'editorial' };
+    return {
+      ...c,
+      imageUrl: getCuratedPhotoUrl(c.visualMotif || 'compass'),
+      imageSource: 'photo'
+    };
   });
 
   const starterPack = {
     id: STARTER_PACK_ID,
     title: '新手体验包 · 实用 B1–B2 地道表达',
-    subtitle: '精选 10 张即学即用的职场与日常图文卡，难度适中，开箱即刷',
+    subtitle: '精选 10 张即学即用的实景图文卡，难度适中，开箱即刷',
     level: 'B1-B2',
     sourceKind: 'starter',
     isStarter: true,
@@ -966,7 +912,7 @@ async function curateCardsWithLLM({ sourceText, topic, level = 'B1', knownWords 
         : 'B2-C1 深度外刊级（高阶同义升级、长难句逻辑拆解）';
 
   const systemPrompt = `你是顶级的英语学习产品内容编导兼视觉导演（面向中文母语学习者，类似 Duolingo + Readwise + 抖音知识短视频）。
-你的任务是把用户投喂的素材或主题，精编成 5 张**高获得感、零废话、立刻能用上**的竖屏卡片，并为最有画面感的 2~3 张卡设计配图脚本。
+你的任务是把用户投喂的素材或主题，精编成 5 张**高获得感、零废话、立刻能用上**的竖屏卡片，并为最有画面感的 2~3 张卡设计真实摄影配图脚本。
 
 难度严格控制在：${levelGuide}。
 用户已掌握（不要重复教）：${knownWords.slice(0, 30).join(', ') || '无'}
@@ -974,11 +920,11 @@ async function curateCardsWithLLM({ sourceText, topic, level = 'B1', knownWords 
 
 你只能使用以下 4 种卡型（尽量混搭，不要 5 张全是同一种）：
 1. "upgrade"（地道升级卡·告别中式英语）：
-   { "type":"upgrade", "level":"B1", "topic":"...", "basicPhrase":"中式/平庸说法", "nativePhrase":"地道自然说法", "ipa":"...", "zh":"准确中文意思", "whyBetter":"1句大白话讲清为什么这样说更地道", "exampleEn":"一句明天就能用上的短句", "exampleZh":"精准中文翻译", "needsVisual":true/false, "visualMotif":"plate|battery|steps|fire|bulb|bridge|wave|compass", "visualPrompt":"English minimalist editorial illustration prompt, no text in image", "visualCaption":"10字以内中文记忆画面说明" }
+   { "type":"upgrade", "level":"B1", "topic":"...", "basicPhrase":"中式/平庸说法", "nativePhrase":"地道自然说法", "ipa":"...", "zh":"准确中文意思", "whyBetter":"1句大白话讲清为什么这样说更地道", "exampleEn":"一句明天就能用上的短句", "exampleZh":"精准中文翻译", "needsVisual":true/false, "visualMotif":"plate|battery|steps|fire|bulb|bridge|wave|coffee|compass", "visualQuery":"2-4 English keywords for real photo search", "visualPrompt":"Cinematic natural light real editorial photograph prompt, shallow depth of field, no text", "visualCaption":"10字以内中文记忆画面说明" }
 2. "collocation"（高频搭配词卡·绝不孤立背单词）：
-   { "type":"collocation", "level":"B1", "topic":"...", "word":"核心词或短语", "ipa":"...", "pos":"v./n./adj./phr.", "zh":"准确中文释义", "hook":"1句超好记的大白话记忆钩子（画面/逻辑）", "collocations":[{"en":"高频搭配1","zh":"中文"},{"en":"高频搭配2","zh":"中文"}], "exampleEn":"真实自然例句", "exampleZh":"精准中文翻译", "needsVisual":true/false, "visualMotif":"...", "visualPrompt":"...", "visualCaption":"..." }
+   { "type":"collocation", "level":"B1", "topic":"...", "word":"核心词或短语", "ipa":"...", "pos":"v./n./adj./phr.", "zh":"准确中文释义", "hook":"1句超好记的大白话记忆钩子（画面/逻辑）", "collocations":[{"en":"高频搭配1","zh":"中文"},{"en":"高频搭配2","zh":"中文"}], "exampleEn":"真实自然例句", "exampleZh":"精准中文翻译", "needsVisual":true/false, "visualMotif":"...", "visualQuery":"...", "visualPrompt":"...", "visualCaption":"..." }
 3. "deconstruct"（原句剥壳卡·看懂主干+立刻套用骨架）：
-   { "type":"deconstruct", "level":"B1", "topic":"...", "fullSentence":"完整英文好句（不超过24词）", "backbone":"去掉修饰后的核心主干", "zh":"信达雅中文意译", "pattern":"可套用的万能句型骨架", "patternZh":"一句话说明怎么用", "swapExamples":[{"en":"日常替换例句1","zh":"中文"},{"en":"日常替换例句2","zh":"中文"}], "needsVisual":true/false, "visualMotif":"...", "visualPrompt":"...", "visualCaption":"..." }
+   { "type":"deconstruct", "level":"B1", "topic":"...", "fullSentence":"完整英文好句（不超过24词）", "backbone":"去掉修饰后的核心主干", "zh":"信达雅中文意译", "pattern":"可套用的万能句型骨架", "patternZh":"一句话说明怎么用", "swapExamples":[{"en":"日常替换例句1","zh":"中文"},{"en":"日常替换例句2","zh":"中文"}], "needsVisual":true/false, "visualMotif":"...", "visualQuery":"...", "visualPrompt":"...", "visualCaption":"..." }
 4. "trap"（真实易混陷阱 2 选 1）：
    { "type":"trap", "level":"B1", "topic":"...", "stem":"带 _____ 的日常例句", "fullSentence":"完整正确句子", "clue":"简短中文提示", "options":[{"label":"选项A","hint":"短说明"},{"label":"选项B","hint":"短说明"}], "answerIndex":0或1, "tip":"1句一针见血的区分口诀", "needsVisual":false }
 

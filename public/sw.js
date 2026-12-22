@@ -1,5 +1,5 @@
-const CACHE_NAME = 'lexiroot-v6-static';
-const API_CACHE_NAME = 'lexiroot-v6-api';
+const CACHE_NAME = 'lexiroot-v7-static';
+const API_CACHE_NAME = 'lexiroot-v7-api';
 const ACTIVE_CACHES = new Set([CACHE_NAME, API_CACHE_NAME]);
 
 const CORE_ASSETS = [
@@ -8,6 +8,15 @@ const CORE_ASSETS = [
   '/manifest.json',
   '/icon.svg',
   '/styles/design-system.css',
+  '/assets/feed/plate.jpg',
+  '/assets/feed/battery.jpg',
+  '/assets/feed/steps.jpg',
+  '/assets/feed/bulb.jpg',
+  '/assets/feed/fire.jpg',
+  '/assets/feed/bridge.jpg',
+  '/assets/feed/wave.jpg',
+  '/assets/feed/coffee.jpg',
+  '/assets/feed/compass.jpg',
   '/js/app.js',
   '/js/core/a11y-perf.js',
   '/js/core/api.js',
@@ -154,7 +163,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const isImmutableImage = url.pathname.startsWith('/images/');
+  const isImmutableImage = url.pathname.startsWith('/images/') || url.pathname.startsWith('/assets/feed/');
   event.respondWith(cacheFirstStatic(request, isImmutableImage));
 });
 

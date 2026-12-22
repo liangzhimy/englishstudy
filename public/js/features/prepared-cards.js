@@ -21,7 +21,9 @@ export const CLIENT_STARTER_CARDS = [
     whyBetter: '直接说 very busy 偏生硬；老外用 on my plate（盘子里堆满了），委婉礼貌又特别有画面感。',
     exampleEn: "I'd love to help with the slides, but I have a lot on my plate this week.",
     exampleZh: '我很想帮你做 PPT，但这周我手上的事情真的排满了。',
-    visualCaption: '盘子堆满 = 手头事情排得满满当当'
+    visualCaption: '桌面积满任务 = 手头事情排得满满当当',
+    imageUrl: '/assets/feed/plate.jpg',
+    imageSource: 'photo'
   },
   {
     id: 'starter_c1',
@@ -39,7 +41,9 @@ export const CLIENT_STARTER_CARDS = [
     ],
     exampleEn: 'Taking a short walk after lunch really helps me prevent burnout.',
     exampleZh: '午饭后散一小会儿步，真的能帮我避免精力透支。',
-    visualCaption: 'burn + out = 电量烧干，需要停下来充充电'
+    visualCaption: 'burn + out = 电量烧干，需要停下来充充电',
+    imageUrl: '/assets/feed/battery.jpg',
+    imageSource: 'photo'
   },
   {
     id: 'starter_t1',
@@ -70,7 +74,9 @@ export const CLIENT_STARTER_CARDS = [
       { en: 'Clear communication matters far more than perfect grammar.', zh: '清晰沟通远比语法完美重要得多。' },
       { en: 'Showing up every day matters far more than studying for 5 hours once.', zh: '每天露面学一点，远比偶尔猛学五小时重要。' }
     ],
-    visualCaption: '每天稳稳迈一步，远胜偶尔心血来潮'
+    visualCaption: '每天稳稳迈一步，远胜偶尔心血来潮',
+    imageUrl: '/assets/feed/steps.jpg',
+    imageSource: 'photo'
   },
   {
     id: 'starter_u2',
@@ -84,7 +90,9 @@ export const CLIENT_STARTER_CARDS = [
     whyBetter: '开会或聊天接话时，very good 听起来像老师夸学生；That makes a lot of sense 既自然又专业。',
     exampleEn: 'Starting with a small test group? Yeah, that makes a lot of sense.',
     exampleZh: '先从小范围测试开始？嗯，这听起来很有道理。',
-    visualCaption: '听完立刻接一句：That makes a lot of sense!'
+    visualCaption: '听完立刻接一句：That makes a lot of sense!',
+    imageUrl: '/assets/feed/bulb.jpg',
+    imageSource: 'photo'
   },
   {
     id: 'starter_c2',
@@ -302,14 +310,18 @@ export function injectPreparedPackToTop(ctx, packId) {
 
 function renderCardVisualBanner(card, accentColor = 'var(--primary)') {
   if (!card.imageUrl) return '';
+  const sourceLabel =
+    card.imageSource === 'ai' ? 'AI 实景'
+      : card.imageSource === 'web_photo' ? '网络实拍'
+        : '实景配图';
   return `
     <div class="rounded-2xl overflow-hidden border border-[var(--card-border)] bg-[var(--card)] shadow-sm">
-      <img src="${esc(card.imageUrl)}" alt="${esc(card.visualCaption || card.nativePhrase || card.word || '概念配图')}"
-        class="w-full h-36 object-cover block" loading="lazy" />
+      <img src="${esc(card.imageUrl)}" alt="${esc(card.visualCaption || card.nativePhrase || card.word || '实景配图')}"
+        class="w-full h-40 object-cover block" />
       ${card.visualCaption ? `
         <div class="px-3.5 py-1.5 bg-[var(--content)] text-xs font-semibold flex items-center justify-between gap-2">
           <span class="truncate" style="color:${accentColor};">✦ ${esc(card.visualCaption)}</span>
-          <span class="text-[var(--muted-foreground)] shrink-0">${card.imageSource === 'ai' ? 'AI 配图' : '概念图'}</span>
+          <span class="text-[var(--muted-foreground)] shrink-0">${sourceLabel}</span>
         </div>
       ` : ''}
     </div>
