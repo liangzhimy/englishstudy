@@ -1111,3 +1111,146 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   12. Editorial Knowledge Infographic Chunk Poster Cards
+   ========================================================================== */
+
+:root {
+  --poster-paper: #FAF8F2;
+  --poster-card-bg: #FFFDF8;
+  --poster-ink: #111827;
+  --poster-muted: #4B5563;
+  --poster-teal: #0F5C4D;
+  --poster-teal-border: #176B5B;
+  --poster-teal-soft: #E6F4F0;
+  --poster-orange: #E85D04;
+  --poster-orange-bg: #FFF3DC;
+  --poster-orange-border: #EA6A12;
+  --poster-yellow: #FACC15;
+}
+
+[data-theme="aurora"] {
+  --poster-paper: #0F172A;
+  --poster-card-bg: #162033;
+  --poster-ink: #F8FAFC;
+  --poster-muted: #94A3B8;
+  --poster-teal: #34D399;
+  --poster-teal-border: #10B981;
+  --poster-teal-soft: rgba(16, 185, 129, 0.16);
+  --poster-orange: #FB923C;
+  --poster-orange-bg: rgba(234, 88, 12, 0.16);
+  --poster-orange-border: #F97316;
+  --poster-yellow: rgba(250, 204, 21, 0.42);
+}
+
+.feed-tone-poster {
+  background: var(--poster-paper);
+  color: var(--poster-ink);
+}
+
+.poster-headline-mark {
+  position: relative;
+  display: inline-block;
+  z-index: 1;
+}
+
+.poster-headline-mark::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  bottom: 1px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--poster-yellow);
+  z-index: -1;
+  transform: rotate(-0.6deg);
+}
+
+.poster-step-teal {
+  background: var(--poster-card-bg);
+  border: 1.75px solid var(--poster-teal-border);
+  border-radius: 16px;
+}
+
+.poster-step-orange {
+  background: var(--poster-orange-bg);
+  border: 1.75px solid var(--poster-orange-border);
+  border-radius: 16px;
+}
+
+.poster-pill-teal {
+  background: var(--poster-teal);
+  color: #ffffff;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 4px 10px;
+}
+
+[data-theme="aurora"] .poster-pill-teal {
+  color: #06281E;
+}
+
+.poster-pill-orange {
+  background: var(--poster-orange);
+  color: #ffffff;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 4px 10px;
+}
+
+.poster-num {
+  color: var(--poster-ink);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.poster-chunk-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  margin: 2px 2px 2px 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--poster-card-bg) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--poster-ink) 14%, transparent);
+  color: var(--poster-ink);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.poster-chunk-core {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  margin: 2px 2px 2px 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--poster-orange) 18%, var(--poster-card-bg));
+  border: 1.5px solid var(--poster-orange-border);
+  color: var(--poster-ink);
+  font-weight: 900;
+  line-height: 1.4;
+}
+
+.poster-word-chip {
+  background: var(--poster-teal-soft);
+  border: 1px solid color-mix(in srgb, var(--poster-teal) 26%, transparent);
+  border-radius: 11px;
+}
+
+.poster-footer-bar {
+  border-top: 1.75px solid color-mix(in srgb, var(--poster-ink) 78%, transparent);
+}
+
+.poster-big-metric {
+  color: var(--poster-teal);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+

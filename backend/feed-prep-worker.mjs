@@ -10,7 +10,7 @@ import {
 import { callLLM, extractJsonFromText } from './ai-engine.mjs';
 import { generateMnemonicImage } from './image-pipeline.mjs';
 
-const STARTER_PACK_ID = 'pack_starter_b1_v3';
+const STARTER_PACK_ID = 'pack_starter_b1_v4';
 
 // ============================================================================
 // Real Photography Visual Engine (3-Tier Resolution):
@@ -100,49 +100,81 @@ const STARTER_CARDS_RAW = [
     type: 'upgrade',
     level: 'B1',
     topic: '职场与日常',
+    headlinePre: '一个语块，',
+    headlineMark: '地道说“我忙爆了”',
+    headlineSub: "少说 I'm very busy → 用 on my plate 委婉又有画面感",
+    chunk: 'have a lot on my plate',
     basicPhrase: "I'm very busy this week.",
     nativePhrase: "I have a lot on my plate",
     ipa: "/ə lɒt ɒn maɪ pleɪt/",
-    zh: "我手头的事情排满了（非常忙）",
+    zh: "手头的事情排满了（非常忙）",
     whyBetter: "直接说 very busy 偏生硬；老外用 on my plate（盘子里堆满了），委婉礼貌又特别有画面感。",
+    chunkWords: [
+      { word: 'plate', ipa: '/pleɪt/', zh: '盘子 → 比喻“待办任务盘”' },
+      { word: 'a lot on', ipa: '/ə lɒt ɒn/', zh: '堆满在…之上（表负荷重）' }
+    ],
     exampleEn: "I'd love to help with the slides, but I have a lot on my plate this week.",
     exampleZh: "我很想帮你做 PPT，但这周我手上的事情真的排满了。",
+    sentenceChunks: [
+      { en: "I'd love to help", zh: '我很想帮忙' },
+      { en: 'with the slides,', zh: '做这份 PPT，' },
+      { en: 'but I have a lot on my plate', zh: '但我手头事排满了', core: true },
+      { en: 'this week.', zh: '这周。' }
+    ],
     needsVisual: true,
     visualMotif: 'plate',
-    visualPrompt: 'Warm editorial flat illustration of a minimalist ceramic plate neatly stacked with colorful floating task cards and sticky notes, soft coral and blue sunlight, clean composition, no text',
-    visualCaption: '盘子堆满 = 手头事情排得满满当当'
+    visualPrompt: 'Warm sunlit editorial photograph of a tidy yet busy wooden desk with laptop, notebooks, sticky notes, and coffee mug, natural light, no text',
+    visualCaption: '桌面积满任务 = 手头排得满满当当'
   },
   {
     id: 'starter_c1',
     type: 'collocation',
     level: 'B1',
     topic: '职场与日常',
+    headlinePre: '累到没电？',
+    headlineMark: '别只说 very tired',
+    headlineSub: '用 burnout 语块，精准表达“被彻底掏空”',
+    chunk: 'prevent burnout',
     word: 'burnout',
     ipa: '/ˈbɜːrnaʊt/',
     pos: 'n.',
-    zh: '精力耗尽；工作/学习倦怠',
+    zh: '精力耗尽；职业/学习倦怠',
     hook: 'burn（烧）+ out（光）= 像电池彻底烧干一样，不是普通累，是“一点电都没了”。',
+    chunkWords: [
+      { word: 'prevent', ipa: '/prɪˈvent/', zh: '提前防止、避免' },
+      { word: 'burn + out', ipa: '/ˈbɜːrnaʊt/', zh: '烧光 → 精力透支/倦怠' }
+    ],
     collocations: [
       { en: 'prevent burnout', zh: '避免精力透支' },
       { en: 'feel completely burned out', zh: '感觉被彻底掏空' }
     ],
     exampleEn: "Taking a short walk after lunch really helps me prevent burnout.",
     exampleZh: "午饭后散一小会儿步，真的能帮我避免精力透支。",
+    sentenceChunks: [
+      { en: 'Taking a short walk', zh: '散一小会儿步' },
+      { en: 'after lunch', zh: '午饭后' },
+      { en: 'really helps me', zh: '真的能帮我' },
+      { en: 'prevent burnout.', zh: '避免精力透支。', core: true }
+    ],
     needsVisual: true,
     visualMotif: 'battery',
-    visualPrompt: 'Minimalist modern illustration of a low battery icon with a warm glowing lightning bolt recharging beside a green leaf, soft emerald gradient background, editorial style, no text',
-    visualCaption: 'burn + out = 电量烧干，需要停下来充充电'
+    visualPrompt: 'Cinematic natural light lifestyle photograph of a creative worker taking a quiet pause beside herbal tea and closed laptop, no text',
+    visualCaption: 'burn + out = 电量烧干，停下来回回血'
   },
   {
     id: 'starter_t1',
     type: 'trap',
     level: 'B1',
     topic: '高频易混坑',
+    headlinePre: '一字之差，',
+    headlineMark: '90% 的人常说反',
+    headlineSub: '“现在已经习惯了” vs “过去常常”，2 秒分清',
+    chunk: 'be used to doing',
     stem: "I _____ getting up early now, so 7 a.m. feels easy.",
     fullSentence: "I am used to getting up early now, so 7 a.m. feels easy.",
     clue: "想表达「我现在已经习惯早起了」，该选哪一个？",
     options: [
-      { label: "am used to", hint: "习惯于 + doing" },
+      { label: "am used to", hint: "现在习惯于 + doing" },
       { label: "used to", hint: "过去常常 + do" }
     ],
     answerIndex: 0,
@@ -154,35 +186,62 @@ const STARTER_CARDS_RAW = [
     type: 'deconstruct',
     level: 'B2',
     topic: '轻松读外刊',
+    headlinePre: '按语块拆长句，',
+    headlineMark: '一眼看懂还能套用',
+    headlineSub: '学会 matter far more than 语块，讲观点立刻高级',
+    chunk: 'matter far more than',
     fullSentence: "Small daily habits matter far more than occasional bursts of motivation.",
     backbone: "Small habits matter far more than motivation.",
     zh: "每天的小习惯，远比偶尔的三分钟热度重要得多。",
     pattern: "A matter(s) far more than B",
     patternZh: "A 远比 B 重要得多（表达观点、写总结百搭高级句型）",
+    chunkWords: [
+      { word: 'matter', ipa: '/ˈmætər/', zh: '作动词 = 重要、有分量' },
+      { word: 'far more than', ipa: '/fɑːr mɔːr ðæn/', zh: '远胜于、远远超过' }
+    ],
+    sentenceChunks: [
+      { en: 'Small daily habits', zh: '每天的小习惯' },
+      { en: 'matter far more than', zh: '远比……重要得多', core: true },
+      { en: 'occasional bursts', zh: '偶尔的爆发' },
+      { en: 'of motivation.', zh: '（三分钟热度）动力。' }
+    ],
     swapExamples: [
       { en: "Clear communication matters far more than perfect grammar.", zh: "清晰沟通远比语法完美重要得多。" },
       { en: "Showing up every day matters far more than studying for 5 hours once.", zh: "每天露面学一点，远比偶尔猛学五小时重要。" }
     ],
     needsVisual: true,
     visualMotif: 'steps',
-    visualPrompt: 'Editorial geometric illustration of ascending stepping stones leading to a glowing golden star, soft blue and mint palette, calm inspiring mood, no text',
-    visualCaption: '每天稳稳迈一步，远胜偶尔心血来潮'
+    visualPrompt: 'Inspiring golden-hour editorial photograph of sunlit natural stone steps climbing through a lush green garden path, no text',
+    visualCaption: '每天稳稳迈一步，远胜偶尔爆发'
   },
   {
     id: 'starter_u2',
     type: 'upgrade',
     level: 'B1',
     topic: '地道口语',
+    headlinePre: '开会接话，',
+    headlineMark: '别总夸 very good',
+    headlineSub: '用 make a lot of sense，听起来既认同又专业',
+    chunk: 'make a lot of sense',
     basicPhrase: "I think your idea is very good.",
     nativePhrase: "That makes a lot of sense",
     ipa: "/ðæt meɪks ə lɒt əv sens/",
     zh: "这很有道理 / 我非常认同",
     whyBetter: "开会或聊天接话时，very good 听起来像老师夸学生；That makes a lot of sense 既自然又专业。",
+    chunkWords: [
+      { word: 'make sense', ipa: '/meɪk sens/', zh: '合情合理、讲得通' },
+      { word: 'a lot of', ipa: '/ə lɒt əv/', zh: '强调“非常有道理”' }
+    ],
     exampleEn: "Starting with a small test group? Yeah, that makes a lot of sense.",
     exampleZh: "先从小范围测试开始？嗯，这听起来很有道理。",
+    sentenceChunks: [
+      { en: 'Starting with', zh: '先从……开始' },
+      { en: 'a small test group?', zh: '一个小测试组？' },
+      { en: 'Yeah, that makes a lot of sense.', zh: '嗯，这非常有道理。', core: true }
+    ],
     needsVisual: true,
     visualMotif: 'bulb',
-    visualPrompt: 'Clean minimalist editorial illustration of a softly glowing lightbulb with a crisp checkmark spark inside, pastel lavender and blue background, no text',
+    visualPrompt: 'Warm candid lifestyle photograph of two friendly professionals smiling over coffee and an open notebook in a sunlit studio, no text',
     visualCaption: '听完立刻接一句：That makes a lot of sense!'
   },
   {
@@ -190,34 +249,63 @@ const STARTER_CARDS_RAW = [
     type: 'collocation',
     level: 'B1',
     topic: '日常高频',
+    headlinePre: '万能高频语块，',
+    headlineMark: '搞定“想明白/解决”',
+    headlineSub: '从算账到解决难题，老外天天挂在嘴边的 figure out',
+    chunk: 'figure out a way',
     word: 'figure out',
     ipa: '/ˈfɪɡjər aʊt/',
     pos: 'phr. v.',
     zh: '想明白；搞清楚；找到办法',
     hook: '比 solve / understand 更地道百搭：从算账到解决人生难题，老外天天都在说 figure out。',
+    chunkWords: [
+      { word: 'figure', ipa: '/ˈfɪɡjər/', zh: '原指“算数字” → 琢磨、推演' },
+      { word: 'out', ipa: '/aʊt/', zh: '得出结果 → 彻底搞明白' }
+    ],
     collocations: [
       { en: 'figure out a way', zh: '想出一个办法' },
       { en: 'figure out what went wrong', zh: '搞清楚哪儿出了问题' }
     ],
     exampleEn: "Don't stress too much—we'll figure out a way together.",
     exampleZh: "别太焦虑了，我们一起总会想出办法的。",
-    needsVisual: false
+    sentenceChunks: [
+      { en: "Don't stress too much—", zh: '别太焦虑了——' },
+      { en: "we'll figure out a way", zh: '我们总会想出办法', core: true },
+      { en: 'together.', zh: '一起搞定。' }
+    ],
+    needsVisual: true,
+    visualMotif: 'compass',
+    visualPrompt: 'Crisp editorial photograph of a brass pocket compass on a linen notebook beside a fountain pen, warm sunlight, no text',
+    visualCaption: '琢磨出路：figure out a way'
   },
   {
     id: 'starter_u3',
     type: 'upgrade',
     level: 'B2',
     topic: '职场与日常',
+    headlinePre: '“雪上加霜”，',
+    headlineMark: '口语和书面这样升格',
+    headlineSub: '日常用 make matters worse，正式邮件用 exacerbate',
+    chunk: 'make matters worse',
     basicPhrase: "Don't make the problem worse.",
     nativePhrase: "Don't make matters worse",
     ipa: "/meɪk ˈmætərz wɜːrs/",
-    zh: "别让事情雪上加霜（进阶词：exacerbate）",
+    zh: "别让事情雪上加霜（书面词：exacerbate）",
     whyBetter: "口语里用 make matters worse 最自然；如果是写邮件或读外刊，更正式的升级词是 exacerbate。",
+    chunkWords: [
+      { word: 'matters', ipa: '/ˈmætərz/', zh: '复数指“眼下的局面/事态”' },
+      { word: 'exacerbate', ipa: '/ɪɡˈzæsərbeɪt/', zh: '书面进阶词：使恶化' }
+    ],
     exampleEn: "Rushing the launch without testing will only make matters worse.",
     exampleZh: "不测试就仓促上线，只会让情况雪上加霜。",
+    sentenceChunks: [
+      { en: 'Rushing the launch', zh: '仓促上线' },
+      { en: 'without testing', zh: '不经测试' },
+      { en: 'will only make matters worse.', zh: '只会让局面雪上加霜。', core: true }
+    ],
     needsVisual: true,
     visualMotif: 'fire',
-    visualPrompt: 'Minimalist warm illustration of a bright orange flame with tiny floating sparks on a soft cream peach background, clean vector editorial art, no text',
+    visualPrompt: 'Dramatic close-up real macro photograph of warm glowing campfire embers and tiny golden sparks, twilight bokeh, no text',
     visualCaption: '口语 make matters worse · 书面 exacerbate'
   },
   {
@@ -225,6 +313,10 @@ const STARTER_CARDS_RAW = [
     type: 'trap',
     level: 'B2',
     topic: '高频易混坑',
+    headlinePre: '写邮件最易错，',
+    headlineMark: 'affect 还是 effect？',
+    headlineSub: '1 秒记牢动词与名词，以后写英文再也不犹豫',
+    chunk: 'affect your focus',
     stem: "Lack of sleep can seriously _____ your focus the next day.",
     fullSentence: "Lack of sleep can seriously affect your focus the next day.",
     clue: "这里缺一个动词「影响」，选 affect 还是 effect？",
@@ -241,40 +333,67 @@ const STARTER_CARDS_RAW = [
     type: 'deconstruct',
     level: 'B1',
     topic: '实用句型',
+    headlinePre: '提建议神句块，',
+    headlineMark: '与其等不如先做',
+    headlineSub: '掌握 Instead of + doing 语块，对比表达超丝滑',
+    chunk: 'Instead of waiting for',
     fullSentence: "Instead of waiting for the perfect moment, start with what you already have.",
     backbone: "Start with what you already have.",
     zh: "与其苦等完美时机，不如先用手头现有的条件开始。",
     pattern: "Instead of + doing A, do B",
     patternZh: "与其做 A，不如做 B（给建议、做对比最好用的句型）",
+    chunkWords: [
+      { word: 'instead of', ipa: '/ɪnˈsted əv/', zh: '与其…不如（后必接 doing）' },
+      { word: 'start with', ipa: '/stɑːrt wɪð/', zh: '先从…着手开始' }
+    ],
+    sentenceChunks: [
+      { en: 'Instead of waiting', zh: '与其干等', core: true },
+      { en: 'for the perfect moment,', zh: '所谓完美时机，' },
+      { en: 'start with', zh: '不如先着手用' },
+      { en: 'what you already have.', zh: '你手头已有的条件。' }
+    ],
     swapExamples: [
       { en: "Instead of memorizing long lists, learn words in short sentences.", zh: "与其死背长单词表，不如在短句里记词。" },
       { en: "Instead of worrying all night, write down one small next step.", zh: "与其整晚焦虑，不如写下一个微小行动。" }
     ],
     needsVisual: true,
     visualMotif: 'bridge',
-    visualPrompt: 'Clean editorial illustration of a sleek arched bridge connecting a small starting island to a bright destination hill, fresh mint and sky blue palette, no text',
-    visualCaption: '先迈出第一步：Instead of waiting, start now'
+    visualPrompt: 'Serene editorial landscape photograph of a wooden boardwalk bridge across a calm misty lake toward sunrise, no text',
+    visualCaption: '先迈第一步：Instead of waiting, start now'
   },
   {
     id: 'starter_c3',
     type: 'collocation',
     level: 'B1',
     topic: '日常高频',
+    headlinePre: '周末回血，',
+    headlineMark: '给大脑充个电',
+    headlineSub: '老外说“休息恢复精力”，最爱用 recharge 语块',
+    chunk: 'recharge your batteries',
     word: 'recharge',
     ipa: '/ˌriːˈtʃɑːrdʒ/',
     pos: 'v.',
     zh: '重新充电；恢复精力',
     hook: 're-（再次）+ charge（充电）：既能给手机充电，也能说给自己周末“回血”。',
+    chunkWords: [
+      { word: 're- + charge', ipa: '/ˌriːˈtʃɑːrdʒ/', zh: '再充电 → 恢复元气' },
+      { word: 'batteries', ipa: '/ˈbætəriz/', zh: '比喻人的精力条/电量' }
+    ],
     collocations: [
       { en: 'recharge your batteries', zh: '给自己充充电、回回血' },
       { en: 'need a weekend to recharge', zh: '需要一个周末恢复精力' }
     ],
     exampleEn: "I'm turning off work notifications tonight so I can properly recharge.",
     exampleZh: "我今晚要把工作通知都关掉，好好给自己充充电。",
+    sentenceChunks: [
+      { en: "I'm turning off", zh: '我要关掉' },
+      { en: 'work notifications tonight', zh: '今晚的工作提醒' },
+      { en: 'so I can properly recharge.', zh: '好让我彻底充个电。', core: true }
+    ],
     needsVisual: true,
     visualMotif: 'wave',
-    visualPrompt: 'Serene minimalist illustration of calm ocean waves under a gentle pastel sun with a clean floating rest card, refreshing cyan and warm cream tones, no text',
-    visualCaption: '给大脑和身体充充电：recharge your batteries'
+    visualPrompt: 'Calm cinematic real photograph of gentle turquoise ocean waves rolling onto warm sunlit sand at sunset, no text',
+    visualCaption: '给大脑和身体回回血：recharge your batteries'
   }
 ];
 
@@ -860,8 +979,8 @@ async function attachVisualToCard(card, { allowAiImage = true, allowWebPhoto = t
 
 export function ensureStarterPack() {
   const store = getPreparedFeedStore();
-  // Remove legacy SVG starter packs if present so users immediately get real photography
-  store.packs = (store.packs || []).filter(p => !['pack_starter_b1_v1', 'pack_starter_b1_v2'].includes(p.id));
+  // Remove legacy starter packs if present so users immediately get v4 chunk-first photography cards
+  store.packs = (store.packs || []).filter(p => !['pack_starter_b1_v1', 'pack_starter_b1_v2', 'pack_starter_b1_v3'].includes(p.id));
 
   const existing = store.packs.find(p => p.id === STARTER_PACK_ID);
   if (existing && Array.isArray(existing.cards) && existing.cards.length >= 6) {
@@ -885,8 +1004,8 @@ export function ensureStarterPack() {
 
   const starterPack = {
     id: STARTER_PACK_ID,
-    title: '新手体验包 · 实用 B1–B2 地道表达',
-    subtitle: '精选 10 张即学即用的实景图文卡，难度适中，开箱即刷',
+    title: '新手体验包 · 实用 B1–B2 语块海报',
+    subtitle: '精选 10 张以 Chunk 语块拆解单词与例句的实景信息图卡',
     level: 'B1-B2',
     sourceKind: 'starter',
     isStarter: true,
@@ -911,22 +1030,28 @@ async function curateCardsWithLLM({ sourceText, topic, level = 'B1', knownWords 
         ? 'B1-B2 实用进阶（地道职场、科技/生活外刊高频表达，清晰易懂）'
         : 'B2-C1 深度外刊级（高阶同义升级、长难句逻辑拆解）';
 
-  const systemPrompt = `你是顶级的英语学习产品内容编导兼视觉导演（面向中文母语学习者，类似 Duolingo + Readwise + 抖音知识短视频）。
-你的任务是把用户投喂的素材或主题，精编成 5 张**高获得感、零废话、立刻能用上**的竖屏卡片，并为最有画面感的 2~3 张卡设计真实摄影配图脚本。
+  const systemPrompt = `你是顶级的英语学习产品内容编导兼信息图海报设计师（面向中文母语学习者，采用“以 Chunk 语块为单位拆解单词与例句”的三步知识海报结构）。
+你的任务是把用户投喂的素材或主题，精编成 5 张**高获得感、零废话、立刻能用上**的竖屏语块海报卡，并为最有画面感的 2~3 张卡设计真实摄影配图脚本。
 
 难度严格控制在：${levelGuide}。
 用户已掌握（不要重复教）：${knownWords.slice(0, 30).join(', ') || '无'}
 用户近期遗忘痛点词（可自然融入 1 个）：${painWords.slice(0, 6).join(', ') || '无'}
 
-你只能使用以下 4 种卡型（尽量混搭，不要 5 张全是同一种）：
+每张卡片必须以 **Chunk（地道语块）** 为核心，同时包含：
+- "headlinePre": "海报大标题前半句（4-7字）", "headlineMark": "黄底高亮核心短语（5-9字）", "headlineSub": "一句话副标题"
+- "chunk": "核心英文语块（2-5词）"
+- "chunkWords": [{"word":"语块内关键单词","ipa":"/音标/","zh":"放在该语块里的直白含义"}]（2个）
+- "sentenceChunks": [{"en":"按意群切分的英文片段","zh":"对应中文","core":true或false}]（把完整例句拆成 3-4 个可直接跟读的语块，核心语块标 core:true）
+
+你只能使用以下 4 种卡型（尽量混搭）：
 1. "upgrade"（地道升级卡·告别中式英语）：
-   { "type":"upgrade", "level":"B1", "topic":"...", "basicPhrase":"中式/平庸说法", "nativePhrase":"地道自然说法", "ipa":"...", "zh":"准确中文意思", "whyBetter":"1句大白话讲清为什么这样说更地道", "exampleEn":"一句明天就能用上的短句", "exampleZh":"精准中文翻译", "needsVisual":true/false, "visualMotif":"plate|battery|steps|fire|bulb|bridge|wave|coffee|compass", "visualQuery":"2-4 English keywords for real photo search", "visualPrompt":"Cinematic natural light real editorial photograph prompt, shallow depth of field, no text", "visualCaption":"10字以内中文记忆画面说明" }
-2. "collocation"（高频搭配词卡·绝不孤立背单词）：
-   { "type":"collocation", "level":"B1", "topic":"...", "word":"核心词或短语", "ipa":"...", "pos":"v./n./adj./phr.", "zh":"准确中文释义", "hook":"1句超好记的大白话记忆钩子（画面/逻辑）", "collocations":[{"en":"高频搭配1","zh":"中文"},{"en":"高频搭配2","zh":"中文"}], "exampleEn":"真实自然例句", "exampleZh":"精准中文翻译", "needsVisual":true/false, "visualMotif":"...", "visualQuery":"...", "visualPrompt":"...", "visualCaption":"..." }
-3. "deconstruct"（原句剥壳卡·看懂主干+立刻套用骨架）：
-   { "type":"deconstruct", "level":"B1", "topic":"...", "fullSentence":"完整英文好句（不超过24词）", "backbone":"去掉修饰后的核心主干", "zh":"信达雅中文意译", "pattern":"可套用的万能句型骨架", "patternZh":"一句话说明怎么用", "swapExamples":[{"en":"日常替换例句1","zh":"中文"},{"en":"日常替换例句2","zh":"中文"}], "needsVisual":true/false, "visualMotif":"...", "visualQuery":"...", "visualPrompt":"...", "visualCaption":"..." }
+   { "type":"upgrade", "level":"B1", "topic":"...", "headlinePre":"...", "headlineMark":"...", "headlineSub":"...", "chunk":"核心地道语块", "basicPhrase":"中式/平庸说法", "nativePhrase":"地道自然说法", "ipa":"...", "zh":"准确中文意思", "whyBetter":"1句大白话讲清为什么这样说更地道", "chunkWords":[{"word":"...","ipa":"...","zh":"..."}], "exampleEn":"完整例句", "exampleZh":"精准中文翻译", "sentenceChunks":[{"en":"...","zh":"...","core":true}], "needsVisual":true/false, "visualMotif":"plate|battery|steps|fire|bulb|bridge|wave|coffee|compass", "visualQuery":"2-4 English keywords for real photo search", "visualPrompt":"Cinematic natural light real editorial photograph prompt, shallow depth of field, no text", "visualCaption":"10字以内中文画面说明" }
+2. "collocation"（高频搭配语块卡）：
+   { "type":"collocation", "level":"B1", "topic":"...", "headlinePre":"...", "headlineMark":"...", "headlineSub":"...", "chunk":"核心搭配语块", "word":"核心词", "ipa":"...", "pos":"v./n./adj./phr.", "zh":"准确中文释义", "hook":"1句超好记的大白话记忆钩子", "chunkWords":[{"word":"...","ipa":"...","zh":"..."}], "collocations":[{"en":"高频搭配1","zh":"中文"},{"en":"高频搭配2","zh":"中文"}], "exampleEn":"真实自然例句", "exampleZh":"精准中文翻译", "sentenceChunks":[{"en":"...","zh":"...","core":true}], "needsVisual":true/false, "visualMotif":"...", "visualQuery":"...", "visualPrompt":"...", "visualCaption":"..." }
+3. "deconstruct"（原句语块剥壳卡）：
+   { "type":"deconstruct", "level":"B1", "topic":"...", "headlinePre":"...", "headlineMark":"...", "headlineSub":"...", "chunk":"核心句型语块", "fullSentence":"完整英文好句（不超过24词）", "backbone":"核心主干", "zh":"信达雅中文意译", "pattern":"万能句型骨架", "patternZh":"一句话说明怎么用", "chunkWords":[{"word":"...","ipa":"...","zh":"..."}], "sentenceChunks":[{"en":"...","zh":"...","core":true}], "swapExamples":[{"en":"日常替换例句1","zh":"中文"},{"en":"日常替换例句2","zh":"中文"}], "needsVisual":true/false, "visualMotif":"...", "visualQuery":"...", "visualPrompt":"...", "visualCaption":"..." }
 4. "trap"（真实易混陷阱 2 选 1）：
-   { "type":"trap", "level":"B1", "topic":"...", "stem":"带 _____ 的日常例句", "fullSentence":"完整正确句子", "clue":"简短中文提示", "options":[{"label":"选项A","hint":"短说明"},{"label":"选项B","hint":"短说明"}], "answerIndex":0或1, "tip":"1句一针见血的区分口诀", "needsVisual":false }
+   { "type":"trap", "level":"B1", "topic":"...", "headlinePre":"...", "headlineMark":"...", "headlineSub":"...", "chunk":"正确核心语块", "stem":"带 _____ 的日常例句", "fullSentence":"完整正确句子", "clue":"简短中文提示", "options":[{"label":"选项A","hint":"短说明"},{"label":"选项B","hint":"短说明"}], "answerIndex":0或1, "tip":"1句一针见血的区分口诀", "needsVisual":false }
 
 硬性要求：
 - 只返回合法 JSON：{ "title": "精装卡包短标题（12字内）", "subtitle": "18字内亮点副标题", "cards": [ ...5张卡... ] }
@@ -934,8 +1059,8 @@ async function curateCardsWithLLM({ sourceText, topic, level = 'B1', knownWords 
 - 精选恰好 2~3 张卡设置 "needsVisual": true，其余设为 false。`;
 
   const userPrompt = sourceText
-    ? `请根据用户投喂的以下英语素材，为他后台精编 5 张 ${level} 难度精装刷流卡：\n\n${sourceText.slice(0, 3500)}`
-    : `请围绕主题「${topic || '职场与日常地道表达'}」，为用户后台精编 5 张 ${level} 难度精装刷流卡。`;
+    ? `请根据用户投喂的以下英语素材，以 Chunk 语块为单位，为他后台精编 5 张 ${level} 难度海报刷流卡：\n\n${sourceText.slice(0, 3500)}`
+    : `请围绕主题「${topic || '职场与日常地道表达'}」，以 Chunk 语块为单位，为用户后台精编 5 张 ${level} 难度海报刷流卡。`;
 
   const raw = await callLLM({
     systemPrompt,
